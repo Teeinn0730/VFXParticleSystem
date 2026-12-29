@@ -1,6 +1,12 @@
 # VFX Particle System
 
+<img src="docs/liquid.gif" width="800" alt="粒子包成液體，撞上球後流到地面">
+
 仿 Unity Particle System 的 Blender 粒子外掛。同一組粒子可以做成液體，也可以驅動 MantaFlow 煙火並輸出 Flipbook。
+
+| Explosion | Fire | Smoke |
+|---|---|---|
+| <img src="docs/explosion.gif" width="256" alt="爆炸 Flipbook"> | <img src="docs/fire.gif" width="256" alt="火焰 Flipbook"> | <img src="docs/smoke.gif" width="256" alt="煙霧 Flipbook"> |
 
 由 Advanced VAT 0.11.1 的粒子系統和 Manta Flipbook 0.5.0 合併而成，不需要另外安裝它們。
 
@@ -43,6 +49,8 @@
 
 ## 參數模式
 
+<img src="docs/modes.gif" width="800" alt="Speed 的四種模式">
+
 數值右邊的小箭頭可以切換模式，和 Unity 一樣：
 
 | 模式 | 作用 |
@@ -63,6 +71,8 @@
 
 ## Velocity over Lifetime
 
+<img src="docs/velocity.gif" width="800" alt="Linear、Orbital、Radial 的組合">
+
 | 參數 | 作用 |
 |---|---|
 | Linear | 沿 X、Y、Z 移動，單位 m/s |
@@ -73,6 +83,8 @@
 | Speed Modifier | 所有移動的倍率。舊版的 Speed over Lifetime 曲線在這裡 |
 
 ## Shape 的 Emit From
+
+<img src="docs/shapes.gif" width="800" alt="從圓錐體積、方塊邊線、方塊表面、模型內部發射">
 
 | Shape | 選項 |
 |---|---|
