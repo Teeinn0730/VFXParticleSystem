@@ -1,0 +1,135 @@
+# VFX Particle System
+
+仿 Unity Particle System 的 Blender 粒子外掛。同一組粒子可以做成液體，也可以驅動 MantaFlow 煙火並輸出 Flipbook。
+
+由 Advanced VAT 0.11.1 的粒子系統和 Manta Flipbook 0.5.0 合併而成，不需要另外安裝它們。
+
+## 安裝
+
+需要 Blender 4.2 以上（在 4.3.2 測試）。
+
+1. 如果裝過 Advanced VAT 0.11.1 或更早的版本，先更新到 0.12.0。Manta Flipbook 已經併進來，可以停用。
+2. `Edit > Preferences > Get Extensions > 右上角 ∨ > Install from Disk`，選 `VFXParticleSystem-Blender-1.0.1.zip`。這個檔案由下方「開發」的 `package.py` 產生，放在 `dist`。
+
+面板在 3D 視窗側欄（N）的 **VFX Particles**。
+
+## 開始使用
+
+1. **Add Particle System**：Fountain、Burst、Drift 是一般粒子；Explosion、Fire、Smoke 會連同流體範圍、相機和燈光一起建立。
+2. 在 **Render** 的 **Render As** 選擇要做成什麼，切換時兩邊的設定都會保留。
+
+| Render As | 結果 |
+|---|---|
+| Points | 快速預覽 |
+| Mesh | 每顆粒子放一個物件 |
+| Liquid Surface | 包成一整片液體網格。裝了 Advanced VAT 時會出現 **Set Up Fluid VAT** |
+| MantaFlow | 粒子驅動煙霧和火焰。粒子本身不會被算圖 |
+
+已經有的粒子要改做煙火：Render As 選 **MantaFlow**，再按下方的 **Set Up Fluid**。每個場景只有一組煙火，重新設定會取代原本的那組。
+
+## 等待與進度
+
+需要等待時，按過的按鈕會變成跑條。
+
+| 什麼時候 | 可以繼續工作 | 取消 |
+|---|---|---|
+| 比外掛附的節點檔舊的 Blender（例如 4.2）第一次新增粒子，約半分鐘，每個 Blender 版本只有一次 | 可以 | ✕ 或 Esc |
+| 上述情況下打開舊檔，等待轉換 | 等轉換完再編輯粒子 | 不行 |
+| 改了參數後重新模擬。浮動播放面板的標題列也有跑條 | 可以 | 不需要 |
+| Open Preview 讀取算好的圖 | 可以 | Esc |
+| Simulate、Render、Export | 可以 | ✕ |
+
+例外是液體：**Compute Anyway** 後，單一格的網格是由 Blender 一次算完，中途無法回報進度。按之前請看 Liquid Cost 顯示的每格秒數。
+
+## 參數模式
+
+數值右邊的小箭頭可以切換模式，和 Unity 一樣：
+
+| 模式 | 作用 |
+|---|---|
+| Constant | 固定值 |
+| Curve | 曲線 × Multiplier |
+| Random Between Two Constants | 在 Min 和 Max 之間隨機 |
+| Random Between Two Curves | 在兩條曲線之間隨機 |
+
+曲線的 X 軸：
+
+| 對應 | 參數 |
+|---|---|
+| 0 到 Duration，Looping 時每輪重來 | Lifetime、Speed、Size、Gravity、Inherit Velocity、Rate、Burst Count、Arc Speed、Noise Scroll |
+| 粒子從出生到死亡 | Drag、Force、Velocity over Lifetime 全部、Size over Lifetime、Noise Strength、Bounce、Friction |
+
+隨機值通常每顆粒子不同。例外是影響整個系統的參數：Rate、Arc Speed、Noise Scroll 每輪 Duration 換一次，Burst Count 每次爆發換一次。
+
+## Velocity over Lifetime
+
+| 參數 | 作用 |
+|---|---|
+| Linear | 沿 X、Y、Z 移動，單位 m/s |
+| Space | 上面和 Orbital 的方向依發射器（Local）或世界（World） |
+| Orbital | 繞 X、Y、Z 軸旋轉，單位是弧度／秒。粒子自己的速度也會跟著轉，所以向外噴的粒子會形成螺旋 |
+| Offset | 旋轉中心和發射器的距離 |
+| Radial | 遠離中心的速度，負值是靠近 |
+| Speed Modifier | 所有移動的倍率。舊版的 Speed over Lifetime 曲線在這裡 |
+
+## Shape 的 Emit From
+
+| Shape | 選項 |
+|---|---|
+| Cone | Base（底面）、Volume（整個圓錐，長度是 Length） |
+| Box | Volume、Shell（六個面）、Edge（十二條邊） |
+| Mesh | Surface、Volume（模型內部，模型必須封閉） |
+| Sphere、Hemisphere | 用 Radius Thickness：1 是整顆，0 是表面 |
+
+## 液體
+
+**Liquid Cost** 會預估負擔。太重時改顯示點，避免 Blender 卡住；確定要算再按 **Compute Anyway**。Voxel Size 加倍，時間大約減半。Curvature Smooth 很吃效能，預設關閉。
+
+## 煙火與 Flipbook
+
+先存檔，輸出預設在 .blend 旁的 `flipbook` 資料夾。
+
+1. **Fluid**：調整煙火，按 **Simulate Preview** 試跑。
+2. **Render**：設定格數、大小和相機。
+3. **Simulate and Render**：在背景模擬並算圖，期間可以繼續工作。
+4. **Color Grading > Open Preview**：調色，不需要重新模擬。
+5. **Flipbook > Export Flipbook**：輸出。
+
+| 改了什麼 | 需要重做 |
+|---|---|
+| 粒子、煙火設定、範圍、First Frame、Step、總格數 | 模擬與算圖 |
+| 相機、燈光、Smoke Density、Samples、每格像素 | 只要 Render Cells |
+| 調色、淡入淡出 | 只要 Export |
+
+輸出檔：
+
+| 檔案 | 內容 |
+|---|---|
+| `名稱_8x8.png` | 成品，sRGB |
+| `名稱_8x8_data.png` | 給 shader 換色用。R 主光、G 火、B 環境光、A 不透明度。匯入時關閉 sRGB；RGB 存的是平方根，使用前先平方 |
+| `名稱_8x8_motion.png` | Unreal 的 FlipBook_MotionVectors 用。匯入時關閉 sRGB、壓縮選 VectorDisplacementmap，Intensity 填面板上的 **Motion Intensity** |
+| `名稱_flipbook.json` | 行列數、FPS、尺寸與調色參數 |
+
+`名稱_work` 是模擬快取，不再調整後可以刪除。
+
+## 舊檔案
+
+Advanced VAT 0.2 到 0.11 和 Manta Flipbook 0.1 到 0.5 的檔案，打開時會自動轉換，參數、關鍵影格、驅動器和曲線都會保留。**存檔後就無法再用舊外掛編輯粒子，請先備份。** 手動改過節點的粒子不會轉換。
+
+## 限制
+
+- 每個場景一組煙火，同時最多 4000 顆粒子驅動它。
+- MantaFlow 只支援煙霧和火焰，液體使用 Liquid Surface。
+- 直接改煙火設定時，MantaFlow 會刪除現有的模擬快取，這是 Blender 本身的行為。
+
+## 開發
+
+```
+blender -b --factory-startup -P tools/package.py
+blender -b --factory-startup -P tests/test_particles.py -- <輸出資料夾> [測試名稱...]
+blender -b --factory-startup -P tests/test_fluid.py -- <輸出資料夾> [測試名稱...]
+```
+
+改了 `emitter.py`、`surface.py` 或 `look.py` 後要重新執行 `package.py`。它會更新預先建好的節點 `tree.blend`；沒有更新時外掛仍可使用，但第一次新增粒子時要先準備節點。
+
+授權：GPL-3.0-or-later。

@@ -1,0 +1,5 @@
+* text=auto
+# The stored nodes only match these exact bytes, see store.py
+*.py text eol=lf
+*.blend binary
+*.npz binary
