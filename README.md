@@ -9,7 +9,7 @@
 需要 Blender 4.2 以上（在 4.3.2 測試）。
 
 1. 如果裝過 Advanced VAT 0.11.1 或更早的版本，先更新到 0.12.0。Manta Flipbook 已經併進來，可以停用。
-2. `Edit > Preferences > Get Extensions > 右上角 ∨ > Install from Disk`，選 `VFXParticleSystem-Blender-1.0.1.zip`。這個檔案由下方「開發」的 `package.py` 產生，放在 `dist`。
+2. `Edit > Preferences > Get Extensions > 右上角 ∨ > Install from Disk`，選從 [Releases](../../releases/latest) 下載的 `VFXParticleSystem-Blender-1.0.1.zip`。
 
 面板在 3D 視窗側欄（N）的 **VFX Particles**。
 
@@ -130,6 +130,6 @@ blender -b --factory-startup -P tests/test_particles.py -- <輸出資料夾> [�
 blender -b --factory-startup -P tests/test_fluid.py -- <輸出資料夾> [測試名稱...]
 ```
 
-改了 `emitter.py`、`surface.py` 或 `look.py` 後要重新執行 `package.py`。它會更新預先建好的節點 `tree.blend`；沒有更新時外掛仍可使用，但第一次新增粒子時要先準備節點。
+`package.py` 會在 `dist` 產生安裝用的 zip。改了 `emitter.py`、`surface.py` 或 `look.py` 後要重新執行 `package.py`。它會更新預先建好的節點 `tree.blend`；沒有更新時外掛仍可使用，但第一次新增粒子時要先準備節點。
 
 授權：GPL-3.0-or-later。
