@@ -15,7 +15,7 @@
 需要 Blender 5.2 以上（在 5.2.6 LTS 測試）。Blender 4.2 到 4.5 請用 [1.0.1](../../releases/tag/v1.0.1)，原始碼在 [`blender-4.3`](../../tree/blender-4.3) 分支。
 
 1. 如果裝過 Advanced VAT 0.11.1 或更早的版本，**先更新到 0.12.0**，舊版在 Blender 5.2 打開舊檔時會弄壞裡面的粒子。Manta Flipbook 已經併進來，可以停用。
-2. `Edit > Preferences > Get Extensions > 右上角 ∨ > Install from Disk`，選從 [Releases](../../releases/latest) 下載的 `VFXParticleSystem-Blender-2.1.0.zip`。
+2. `Edit > Preferences > Get Extensions > 右上角 ∨ > Install from Disk`，選從 [Releases](../../releases/latest) 下載的 `VFXParticleSystem-Blender-2.2.0.zip`。
 
 面板在 3D 視窗側欄（N）的 **VFX Particles**。
 
@@ -30,6 +30,8 @@
 | Mesh | 每顆粒子放一個物件 |
 | Liquid Surface | 包成一整片液體網格。裝了 Advanced VAT 時會出現 **Set Up Fluid VAT** |
 | MantaFlow | 粒子驅動煙霧和火焰。粒子本身不會被算圖 |
+
+**Main** 最上面的 **Timeline Start** 和 **End** 是整條時間軸的範圍（格），和 Blender 時間軸上的是同一組數字，下方會換算成秒。使用 Preview Range 時改成顯示那個範圍。**Duration** 則是粒子一輪發射的秒數。
 
 已經有的粒子要改做煙火：Render As 選 **MantaFlow**，再按下方的 **Set Up Fluid**。每個場景只有一組煙火，重新設定會取代原本的那組。
 

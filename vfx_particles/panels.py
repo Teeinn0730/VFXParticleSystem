@@ -133,6 +133,17 @@ def _draw_param(layout, obj, mod, ids, name):
         col.label(text="From 0 to Duration" if p.clock == emitter.SYSTEM else "From birth to death", icon='TIME')
 
 
+def _draw_timeline(layout, scene):
+    """The range that is played, the same one as in Blender's own timeline."""
+    kind = "frame_preview_" if scene.use_preview_range else "frame_"
+    first, last = playback.limits(scene)
+    col = layout.column(align=True)
+    col.prop(scene, kind + "start", text="Preview Start" if scene.use_preview_range else "Timeline Start")
+    col.prop(scene, kind + "end", text="End")
+    fps = scene.render.fps / scene.render.fps_base
+    layout.label(text=f"{(last - first + 1) / fps:.2f} s at {fps:g} fps", icon='TIME')
+
+
 class _Module(_Panel):
     bl_parent_id = "VFXP_PT_particles"
     bl_options = {'DEFAULT_CLOSED'}
@@ -155,6 +166,8 @@ class _Module(_Panel):
         mod = emitter.modifier(obj)
         ids = emitter.identifiers(mod)
         toggle, inputs = emitter.MODULES[self.module]
+        if self.module == "Main":
+            _draw_timeline(layout, context.scene)
         if self.module == "Shape":
             layout.prop(context.scene.vfx_particles, "show_shape")
         layout.active = toggle is None or emitter.slot(mod, ids[toggle]).value

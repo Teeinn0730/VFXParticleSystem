@@ -366,6 +366,12 @@ def test_modes_resimulate():
     check("and so does the curve now", replays() == 1)
     set_curve(obj, "Size Multiplier", (0.2, 0.9))
     check("the size shows without one", replays() == 0)
+    age = cloud(obj)["age"].max()
+    scene.frame_end = 90
+    check("a longer timeline starts no replay", replays() == 0)
+    scene.frame_start = 11
+    count, later = replays(), cloud(obj)["age"].max()
+    check("another first frame does", count == 1 and scene.frame_current == 20 and np.isclose(age - later, 10 / 24, atol=1e-3), f"{count} replays, oldest {age:.3f} s, then {later:.3f} s")
 
 
 def test_velocity():
@@ -801,6 +807,13 @@ def test_panels():
         curves = sum(s.startswith("curve") for s in main)
         check(f"panels: {emitter.MODES[mode][1]}", curves == (0, 7, 0, 14)[mode] and any("Orbital" in s for s in velocity) and main.count("Max") == (7 if mode == 2 else 0),
               f"{curves} curves in Main")
+    scene.frame_start, scene.frame_end = 1, 48
+    main = drawn()["VFXP_PT_module_main"]
+    check("panels: timeline", main[:3] == ["Timeline Start", "End", "2.00 s at 24 fps"], str(main[:4]))
+    scene.use_preview_range, scene.frame_preview_start, scene.frame_preview_end = True, 11, 22
+    main = drawn()["VFXP_PT_module_main"]
+    check("panels: preview range", main[:3] == ["Preview Start", "End", "0.50 s at 24 fps"], str(main[:4]))
+    scene.use_preview_range = False
     check("panels: particles without fluid offer one", "VFXP_PT_effect" in shown and "VFXP_PT_fluid" not in shown)
     emitter.set_inputs(obj, **{"Render As": 2})
     shown = drawn()
