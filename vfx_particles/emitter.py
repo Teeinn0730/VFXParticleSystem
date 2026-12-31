@@ -101,8 +101,7 @@ MODULES = {
         ("Speed Stretch", F, 0.0, 0.0, 0.2), ("Volume Smooth", I, 4, 0, 16),
         ("Threshold", F, 0.1, 0.01, 1.0), ("Adaptivity", F, 0.0, 0.0, 1.0), ("Smooth Iterations", I, 3, 0, 20),
         ("Min Thickness", F, 0.0, 0.0, 0.2),
-        (APPROVED, F, 0.0, None, None),
-        ("Curvature Smooth", F, 0.0, 0.0, 1.0), ("Curvature Size", F, 0.4, 0.1, 2.0)]),
+        (APPROVED, F, 0.0, None, None)]),
 }
 TIMELINE_RANGE = {"From Min": "frame_start", "From Max": "frame_end"}
 Param = namedtuple("Param", "module main other clock index mode curves")
@@ -161,7 +160,7 @@ PARAM_OF = {name: key for key, p in PARAMS.items() for name in (p.main, p.other)
 HIDDEN = {p.mode for p in PARAMS.values()} | {APPROVED}
 CURVES = [name for p in PARAMS.values() for name in p.curves] + ["Color Ramp"]
 # Upper face count of each level, with the measured cost of a million estimated faces on one frame.
-SECONDS, SECONDS_THIN, SECONDS_CURVATURE, GIGABYTES = 0.3, 0.15, 2.7, 0.3
+SECONDS, SECONDS_THIN, GIGABYTES = 0.3, 0.15, 0.3
 LEVELS = [(0.3e6, "Light"), (1e6, "Medium"), (3e6, "Heavy"), (math.inf, "Dangerous")]
 LIMIT = LEVELS[2][0]
 ON_BY_DEFAULT = {"Use Emission", "Use Size Curve"}
@@ -951,26 +950,31 @@ def _write_curves(tree, saved):
 
 
 # After changing the nodes: raise VERSION, add the counts of the version before to RELEASED, run tools/package.py.
-VERSION_KEY, VERSION = "vfxp_version", 5
+VERSION_KEY, VERSION = "vfxp_version", 6
 OLD_KEYS = ("avat_version", "mfb_particles")
 RENAMED = {"Volume": "Radius Thickness",  # in 0.9.0
            "Speed over Lifetime": "Velocity over Lifetime", "Use Speed Curve": "Use Velocity over Lifetime"}  # became its Speed Modifier
 # Node and link counts of trees made by Advanced VAT 0.2.x, 0.3.0, 0.4.0, 0.5.0 to 0.6.3, 0.7.0, 0.8.0, 0.9.0 to 0.10.1 and 0.11.x,
-# by Manta Flipbook 0.1.0 to 0.5.0, and by 1.0.0 to 2.0.0 and 2.1.0 to 2.4.0 of this add-on. Anything else was edited by hand.
+# by Manta Flipbook 0.1.0 to 0.5.0, and by 1.0.0 to 2.0.0 and 2.1.0 to 2.5.0 of this add-on. Anything else was edited by hand.
 RELEASED = {(517, 857), (559, 929), (584, 967), (573, 950), (616, 1005), (692, 1149), (708, 1177), (775, 1268),
-            (483, 797), (1391, 2368), (1444, 2456), (1458, 2481), (1460, 2482)}
+            (483, 797), (1391, 2368), (1444, 2456), (1458, 2481), (1460, 2482), (1476, 2506)}
 
 
 
 
 def _move_paths(moved):
-    """Point keyframes and drivers at inputs that got another identifier. moved: {(object, modifier name): {old: new}}"""
+    """Point keyframes and drivers at inputs that got another identifier. moved: {(object, modifier name): {old: new}}
+
+    Those of inputs that are gone are removed, as they would move whatever has their place now.
+    """
+    gone = "removed_input"
+
     def rewrite(path, obj, start=""):
         for (owner, name), names in moved.items():
             head = f'{start}modifiers["{bpy.utils.escape_identifier(name)}"].properties.inputs.'
             if owner == obj and path.startswith(head):
                 key, rest = path[len(head):].split(".", 1)
-                return f"{head}{names.get(key, key)}.{rest}"
+                return f"{head}{names.get(key, gone)}.{rest}"
         return path
 
     done = set()  # actions may be shared
@@ -981,14 +985,19 @@ def _move_paths(moved):
                 done.add((user.action, user.action_slot.handle))
                 for curve in fcurves(user):
                     curve.data_path = rewrite(curve.data_path, obj)
+                    if gone in curve.data_path:
+                        action_get_channelbag_for_slot(user.action, user.action_slot).fcurves.remove(curve)
     for name in dir(bpy.data):
         found = getattr(bpy.data, name)
         if not isinstance(found, bpy.types.bpy_prop_collection):
             continue
         for owner in found:
             data = getattr(owner, "animation_data", None)
-            for curve in data.drivers if data else ():
+            for curve in list(data.drivers) if data else ():
                 curve.data_path = rewrite(curve.data_path, owner)
+                if gone in curve.data_path:
+                    data.drivers.remove(curve)
+                    continue
                 for target in (t for v in curve.driver.variables for t in v.targets if t.id and v.type == 'SINGLE_PROP'):
                     target.data_path = rewrite(target.data_path, target.id)
 
@@ -1181,9 +1190,8 @@ def liquid_cost(obj):
 
 
 def seconds(obj, cost):
-    """Estimated time of one frame. Most of it goes into the curvature step."""
-    return cost / 1e6 * (SECONDS * (1 + value(obj, "Volume Smooth", 0) / 16) + (SECONDS_THIN if value(obj, "Min Thickness", 0) > 0 else 0)
-                         + (SECONDS_CURVATURE if value(obj, "Curvature Smooth") > 0 else 0))
+    """Estimated time of one frame."""
+    return cost / 1e6 * (SECONDS * (1 + value(obj, "Volume Smooth", 0) / 16) + (SECONDS_THIN if value(obj, "Min Thickness", 0) > 0 else 0))
 
 
 def level(cost):

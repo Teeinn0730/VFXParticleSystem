@@ -102,8 +102,7 @@ def _unused(obj, name):
             or (name in {"Mesh Object", "Random Rotation"} and render != 'MESH')
             or (name == "Material" and render in {'MESH', 'MANTA'})
             or (name == "Threshold" and emitter.value(obj, "Volume Smooth", 0) > 0)
-            or (name in {"Surface Radius", "Speed Stretch", "Volume Smooth", "Voxel Size", "Threshold", "Adaptivity", "Smooth Iterations", "Min Thickness", "Curvature Smooth",
-                         "Curvature Size"} and render != 'SURFACE'))
+            or (name in {"Surface Radius", "Speed Stretch", "Volume Smooth", "Voxel Size", "Threshold", "Adaptivity", "Smooth Iterations", "Min Thickness"} and render != 'SURFACE'))
 
 
 def _draw_param(layout, obj, mod, ids, name):

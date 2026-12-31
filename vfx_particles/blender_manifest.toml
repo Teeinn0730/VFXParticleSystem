@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "vfx_particles"
-version = "2.5.0"
+version = "2.6.0"
 name = "VFX Particle System"
 tagline = "Unity style particles for liquids and MantaFlow smoke and fire"
 maintainer = "VFXParticleSystem"

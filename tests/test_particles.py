@@ -515,6 +515,9 @@ def test_upgrade_paths():
     twin.animation_data.action_slot = obj.animation_data.action_slot
     own = emitter.slot(mod, ids["Drag"]).driver_add("value").driver
     own.expression = "2.5"
+    for name in ("Curvature Smooth", "Curvature Size"):  # gone since 2.6.0
+        emitter.slot(mod, ids[name]).keyframe_insert("value", frame=1)
+    emitter.slot(mod, ids["Curvature Smooth"]).driver_add("value").driver.expression = "0.5"
     other = bpy.data.objects.new("Reader", None)
     bpy.context.scene.collection.objects.link(other)
     reader = other.driver_add("location", 0).driver
@@ -535,6 +538,8 @@ def test_upgrade_paths():
     check("upgrade: keyframes, also of a shared action", np.allclose(rates, 50), str(rates))
     check("upgrade: drivers", abs(emitter.slot(obj.evaluated_get(deps).modifiers[mod.name], ids["Drag"]).value - 2.5) < 1e-6
           and abs(other.evaluated_get(deps).location.x - 7.5) < 1e-6)
+    left = [[c.data_path for c in curves] for curves in (emitter.fcurves(obj.animation_data), obj.animation_data.drivers)]
+    check("upgrade: animation of removed inputs is gone", left == [[emitter.path(mod, ids["Rate"])], [emitter.path(mod, ids["Drag"])]], str(left))
     check("upgrade: no old trees left", not [t.name for t in bpy.data.node_groups if t.name.startswith(emitter.OLD_GROUPS)] and not bpy.data.libraries)
 
 
@@ -1060,7 +1065,7 @@ def test_emitter_vat():
         check("points are refused with advice", False)
     except bake.BakeError as ex:
         check("points are refused with advice", "shows points" in str(ex), str(ex))
-    emitter.set_inputs(obj, **{"Render As": 2, "Curvature Smooth": 1.0})
+    emitter.set_inputs(obj, **{"Render As": 2, "Min Thickness": 0.05})
     check("operator: set up VAT", bpy.ops.vfx_particles.to_vat() == {'FINISHED'} and scene.advanced_vat.asset_name == obj.name)
     scene.frame_set(15)  # baking has to start over wherever the timeline is
     check_fluid("EmitterFluid", obj, run("EmitterFluid", precision='EXR16', engine='UNITY'), 1 / 3500)
@@ -1141,12 +1146,10 @@ def test_guard():
     bpy.context.view_layer.update()
     check("dangerous: points, at once", shown(obj) == "points" and time.perf_counter() - t < 1 and emitter.is_blocked(obj), f"{time.perf_counter() - t:.2f} s")
     check("dangerous: level", emitter.level(emitter.liquid_cost(obj)) == "Dangerous", f"{emitter.liquid_cost(obj) / 1e6:.0f} M faces")
-    check("curvature is off by default", emitter.value(obj, "Curvature Smooth") == 0.0)
-    emitter.set_inputs(obj, **{"Curvature Smooth": 1.0})
-    slow = emitter.seconds(obj, 1e6)
-    emitter.set_inputs(obj, **{"Curvature Smooth": 0.0})
-    check("estimate: curvature takes longer", slow > emitter.seconds(obj, 1e6) > 0)
-    emitter.set_inputs(obj, **{"Curvature Smooth": 1.0})
+    check("min thickness is off by default", emitter.value(obj, "Min Thickness") == 0.0)
+    fast = emitter.seconds(obj, 1e6)
+    emitter.set_inputs(obj, **{"Min Thickness": 0.05})
+    check("estimate: min thickness takes longer", emitter.seconds(obj, 1e6) > fast > 0)
     select(obj)
     try:
         run("Bad", mode='FLUID')
@@ -1579,55 +1582,6 @@ def evaluated_points(obj):
     return out.reshape(-1, 3)
 
 
-def test_smooth():
-    """The curvature step takes away thin tips and leaves the rest of the liquid alone."""
-    from mathutils.bvhtree import BVHTree
-
-    def shape(**values):
-        emitter.set_inputs(obj, **values)
-        bpy.context.view_layer.update()
-        geo = sampler.sample_geometry(bpy.context, [obj], True)
-        points, tris = geo["points"], geo["tris"]
-        corners = points[tris]
-        cross = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
-        area = np.linalg.norm(cross, axis=1) / 2
-        volume = np.einsum("ij,ij->", corners[:, 0], np.cross(corners[:, 1], corners[:, 2])) / 6
-        tree = BVHTree.FromPolygons(points.tolist(), tris.tolist())
-        needles = 0.0  # area of the surface where the liquid is thinner than a third of a voxel
-        for middle, inward, a in zip(corners.mean(1), -sampler.normalize(cross), area):
-            if a > 1e-9 and tree.ray_cast(middle + inward * 1e-4, inward, voxel / 3)[0] is not None:
-                needles += a
-        mesh = obj.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
-        return volume, needles / area.sum(), points, [tuple(p.vertices) for p in mesh.polygons]
-
-    voxel = 0.05
-    for preset, radius, adaptivity in (('FOUNTAIN', 1.0, 0.0), ('FOUNTAIN', 3.0, 0.95), ('DRIFT', 1.0, 0.5), ('DRIFT', 1.25, 0.95), ('DRIFT', 1.5, 0.95)):
-        label, before, after, kept, kept_usual = f"curvature {preset} radius {radius}, adaptivity {adaptivity}", [], [], [], []
-        whole = finite = True
-        # One thin web more or less decides about a single DRIFT, so what counts is the middle one of several.
-        for seed in range(8 if preset == 'DRIFT' else 1):
-            scene, obj = new_emitter(24, preset, **{"Render As": 2, "Voxel Size": voxel, "Threshold": 0.26, "Surface Radius": radius,
-                                                    "Adaptivity": adaptivity, "Smooth Iterations": 12, "Seed": seed, "Volume Smooth": 0})
-            for frame in range(1, 21):
-                scene.frame_set(frame)
-            plain = shape(**{"Curvature Smooth": 0.0})
-            usual = shape(**{"Curvature Smooth": 1.0})
-            full = shape(**{"Curvature Size": 1.0})
-            before.append(plain[1])
-            after.append(full[1] / max(plain[1], 0.01))
-            kept.append(full[0] / plain[0])
-            kept_usual.append(usual[0] / plain[0])
-            whole &= plain[3] == full[3]
-            finite &= bool(np.isfinite(full[2]).all())
-        if (preset, radius) != ('FOUNTAIN', 1.0):  # droplets smaller than a voxel are thin, but round
-            # Webs that are thin all over are left alone on purpose. Radius 1 has loose tips and shards.
-            most = 0.75 if (preset, radius) == ('DRIFT', 1.0) else 1.0
-            check(f"{label}: fewer needles", np.median(after) <= most, f"{np.median(before):.1%} of the surface before, {np.median(after):.0%} of that after")
-        check(f"{label}: nothing comes apart", whole)
-        check(f"{label}: volume", np.median(kept) > 0.7 and np.median(kept_usual) > 0.75, f"{np.median(kept_usual):.0%}, size 1: {np.median(kept):.0%}")
-        check(f"{label}: finite", finite)
-
-
 def test_flow():
     """Smoothing the volume and stretching fast drops."""
     def liquid(**values):
@@ -1888,7 +1842,8 @@ def old_file(name):
           and "AVAT View" not in bpy.data.objects and (emitter.value(obj, "Material") is None
           or emitter.value(obj, "Material").get("avat_particles", 'SURFACE') == 'SURFACE'))
     check("old file: gets the guard", emitter.APPROVED in emitter.identifiers(emitter.modifier(obj)))
-    check("old file: gets the curvature step, turned off", emitter.value(obj, "Curvature Smooth") == 0.0 and abs(emitter.value(obj, "Curvature Size") - 0.4) < 1e-6)
+    check("old file: has no curvature step any more, and leaves nothing out", not [n for n in emitter.identifiers(emitter.modifier(obj)) if "Curvature" in n]
+          and emitter.value(obj, "Min Thickness") == 0.0)
     check("old file: dissolve is off, with useful settings", not emitter.value(obj, "Use Dissolve") and all(
         abs(emitter.value(obj, n) - d) < 1e-6 for n, _, d, *_ in emitter.MODULES["Dissolve"][1]))
     nodes = len(emitter.modifier(obj).node_group.nodes)
