@@ -141,7 +141,9 @@ def _draw_timeline(layout, scene):
     col.prop(scene, kind + "start", text="Preview Start" if scene.use_preview_range else "Timeline Start")
     col.prop(scene, kind + "end", text="End")
     fps = scene.render.fps / scene.render.fps_base
-    layout.label(text=f"{(last - first + 1) / fps:.2f} s at {fps:g} fps", icon='TIME')
+    row = layout.row()
+    row.alignment = 'RIGHT'  # under the fields, not under their names
+    row.label(text=f"{(last - first + 1) / fps:.2f} s at {fps:g} fps", icon='TIME')
 
 
 class _Module(_Panel):
