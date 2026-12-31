@@ -1594,7 +1594,7 @@ def test_smooth():
         # One thin web more or less decides about a single DRIFT, so what counts is the middle one of several.
         for seed in range(8 if preset == 'DRIFT' else 1):
             scene, obj = new_emitter(24, preset, **{"Render As": 2, "Voxel Size": voxel, "Threshold": 0.26, "Surface Radius": radius,
-                                                    "Adaptivity": adaptivity, "Smooth Iterations": 12, "Seed": seed})
+                                                    "Adaptivity": adaptivity, "Smooth Iterations": 12, "Seed": seed, "Volume Smooth": 0})
             for frame in range(1, 21):
                 scene.frame_set(frame)
             plain = shape(**{"Curvature Smooth": 0.0})
@@ -1613,6 +1613,72 @@ def test_smooth():
         check(f"{label}: nothing comes apart", whole)
         check(f"{label}: volume", np.median(kept) > 0.7 and np.median(kept_usual) > 0.75, f"{np.median(kept_usual):.0%}, size 1: {np.median(kept):.0%}")
         check(f"{label}: finite", finite)
+
+
+def test_flow():
+    """Smoothing the volume and stretching fast drops."""
+    def liquid(**values):
+        """Vertices, number of separate pieces, faces."""
+        emitter.set_inputs(obj, **values)
+        bpy.context.view_layer.update()
+        mesh = obj.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
+        points = np.empty(len(mesh.vertices) * 3, np.float32)
+        mesh.vertices.foreach_get("co", points)
+        edges = np.empty(len(mesh.edges) * 2, np.int32)
+        mesh.edges.foreach_get("vertices", edges)
+        first, a, b = np.arange(len(mesh.vertices)), edges[::2], edges[1::2]
+        while True:
+            before, low = first.copy(), np.minimum(first[a], first[b])
+            np.minimum.at(first, a, low)
+            np.minimum.at(first, b, low)
+            first = first[first]
+            if (first == before).all():
+                return points.reshape(-1, 3), len(np.unique(first)), len(mesh.polygons)
+
+    scene, obj = new_emitter(40, **{"Render As": 2, "Rate": 600.0, "Voxel Size": 0.04})
+    check("flow: on for new particles", emitter.value(obj, "Volume Smooth") == 4 and emitter.value(obj, "Speed Stretch") == 0)
+    for frame in range(1, 31):
+        scene.frame_set(frame)
+    rough, soft, softer = (liquid(**{"Volume Smooth": n})[1] for n in (0, 4, 16))
+    check("flow: drops join", soft < 0.8 * rough, f"{rough} pieces, {soft} with 4, {softer} with 16")
+    check("flow: nothing breaks without smoothing the mesh", all(np.isfinite(liquid(**{"Volume Smooth": n, "Smooth Iterations": 0})[0]).all() for n in (1, 16)))
+
+    # Far apart, so that every drop is a piece of its own. From one voxel on none may get lost.
+    scene, obj = new_emitter(5, 'BURST', **{"Render As": 2, "Burst Count": 60, "Speed Min": 80.0, "Speed Max": 80.0, "Drag": 0.0, "Use Size Curve": False, "Voxel Size": 0.05})
+    scene.frame_set(1)
+    scene.frame_set(4)
+    for radius in (0.6, 1.0, 1.5, 3.0):
+        size = {"Size Min": radius * 0.05, "Size Max": radius * 0.05}
+        for frame in (1, 2, 3, 4):
+            emitter.set_inputs(obj, **size)
+            scene.frame_set(frame)
+        # Two may touch. Below a voxel some fall between the points of the grid, but not more than without smoothing.
+        enough = 58 if radius >= 1 else liquid(**{"Volume Smooth": 0, "Smooth Iterations": 0})[1]
+        lost = [n for n in (1, 4, 16) if liquid(**{"Volume Smooth": n, "Smooth Iterations": 0})[1] < enough]
+        check(f"flow: drops of {radius} voxels survive", not lost, str(lost))
+
+    # One drop falling fast: the tail points up, is as long as asked for and stays below the estimate.
+    scene, obj = new_emitter(20, **{"Render As": 2, "Rate": 0.0, "Burst Count": 1, "Size Min": 0.2, "Size Max": 0.2, "Speed Min": -10.0, "Speed Max": -10.0, "Angle": 0.0,
+                                    "Radius": 0.0, "Gravity": 0.0, "Use Size Curve": False, "Voxel Size": 0.03, "Smooth Iterations": 0})
+    for frame in range(1, 6):
+        scene.frame_set(frame)
+    for smooth in (0, 4):
+        plain, _, faces = liquid(**{"Volume Smooth": smooth, "Speed Stretch": 0.0})
+        longer, pieces, _ = liquid(**{"Speed Stretch": 0.03})
+        above, below = longer[:, 2].max() - plain[:, 2].max(), abs(longer[:, 2].min() - plain[:, 2].min())
+        check(f"stretch: a tail behind the drop, smooth {smooth}", 0.12 < above < 0.3 and below < 0.02 and pieces == 1, f"{above:.3f} m behind, {below:.3f} ahead, {pieces} pieces")
+        far, pieces, _ = liquid(**{"Speed Stretch": 5.0})
+        check(f"stretch: has an end, smooth {smooth}", np.ptp(far[:, 2]) < 2 and pieces == 1, f"{np.ptp(far[:, 2]):.2f} m in {pieces} pieces")
+    scene, obj = new_emitter(30, 'BURST', **{"Render As": 2, "Voxel Size": 0.05, "Burst Count": 3000})
+    for frame in range(1, 21):
+        scene.frame_set(frame)
+    for stretch in (0.0, 0.05, 0.2):
+        faces = liquid(**{"Speed Stretch": stretch})[2]
+        check(f"stretch {stretch}: estimate is not exceeded", faces <= emitter.liquid_cost(obj) * 1.05, f"{faces / 1e6:.2f} of {emitter.liquid_cost(obj) / 1e6:.2f} M")
+    emitter.set_inputs(obj, **{"Burst Count": 0})
+    for frame in (1, 2, 3):
+        scene.frame_set(frame)
+    check("flow: nothing without particles", liquid()[2] == 0)
 
 
 def test_dissolve():

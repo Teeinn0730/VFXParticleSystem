@@ -15,7 +15,7 @@
 需要 Blender 5.2 以上（在 5.2.6 LTS 測試）。Blender 4.2 到 4.5 請用 [1.0.1](../../releases/tag/v1.0.1)，原始碼在 [`blender-4.3`](../../tree/blender-4.3) 分支。
 
 1. 如果裝過 Advanced VAT 0.11.1 或更早的版本，**先更新到 0.12.0**，舊版在 Blender 5.2 打開舊檔時會弄壞裡面的粒子。Manta Flipbook 已經併進來，可以停用。
-2. `Edit > Preferences > Get Extensions > 右上角 ∨ > Install from Disk`，選從 [Releases](../../releases/latest) 下載的 `VFXParticleSystem-Blender-2.0.0.zip`。
+2. `Edit > Preferences > Get Extensions > 右上角 ∨ > Install from Disk`，選從 [Releases](../../releases/latest) 下載的 `VFXParticleSystem-Blender-2.1.0.zip`。
 
 面板在 3D 視窗側欄（N）的 **VFX Particles**。
 
@@ -93,6 +93,16 @@
 
 ## 液體
 
+<img src="docs/flow.gif" width="800" alt="Volume Smooth 關閉、開啟、再加上 Speed Stretch">
+
+| 參數 | 作用 |
+|---|---|
+| Volume Smooth | 在變成網格之前先平滑，水滴會融成水膜和水絲，不再是一顆顆的球。0 是關閉，也就是 2.0 以前的樣子；數值越大越平滑也越慢 |
+| Speed Stretch | 快速移動的水滴往後拉出尾巴，長度是速度 × 這個數值（秒） |
+| Surface Radius、Voxel Size | 水滴的粗細和網格的精細度。半徑小於 1 個 Voxel 的水滴可能消失 |
+| Smooth Iterations | 變成網格之後再平滑，太大會讓細處變瘦 |
+| Threshold | 只在 Volume Smooth 為 0 時使用 |
+
 **Liquid Cost** 會預估負擔。太重時改顯示點，避免 Blender 卡住；確定要算再按 **Compute Anyway**。Voxel Size 加倍，時間大約減半。Curvature Smooth 很吃效能，預設關閉。
 
 ## 煙火與 Flipbook
@@ -124,7 +134,7 @@
 
 ## 舊檔案
 
-1.0 在 Blender 4.x 存的檔案可以直接打開。用 5.2 存檔後，不一定能完整回到 4.x，請先備份。液體網格是由 Blender 產生，和 4.x 會有些微差異，粒子位置不變。
+1.0 在 Blender 4.x 存的檔案可以直接打開。用 5.2 存檔後，不一定能完整回到 4.x，請先備份。液體網格是由 Blender 產生，和 4.x 會有些微差異，粒子位置不變。舊檔的 Volume Smooth 會是 0，液體外觀不會自己改變。
 
 Advanced VAT 0.2 到 0.11 和 Manta Flipbook 0.1 到 0.5 的檔案，打開時會自動轉換，參數、關鍵影格、驅動器和曲線都會保留。**存檔後就無法再用舊外掛編輯粒子，請先備份。** 手動改過節點的粒子不會轉換。
 

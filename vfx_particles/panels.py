@@ -101,7 +101,8 @@ def _unused(obj, name):
             or name in emitter.HIDDEN
             or (name in {"Mesh Object", "Random Rotation"} and render != 'MESH')
             or (name == "Material" and render in {'MESH', 'MANTA'})
-            or (name in {"Surface Radius", "Voxel Size", "Threshold", "Adaptivity", "Smooth Iterations", "Curvature Smooth",
+            or (name == "Threshold" and emitter.value(obj, "Volume Smooth", 0) > 0)
+            or (name in {"Surface Radius", "Speed Stretch", "Volume Smooth", "Voxel Size", "Threshold", "Adaptivity", "Smooth Iterations", "Curvature Smooth",
                          "Curvature Size"} and render != 'SURFACE'))
 
 
@@ -119,7 +120,9 @@ def _draw_param(layout, obj, mod, ids, name):
         row.prop(emitter.slot(mod, ids[p.main]), "value", text=label)
     else:
         row.prop(emitter.slot(mod, ids[p.main]), "value", text=f"{label} Multiplier" if name != "Size Multiplier" else "Multiplier")
-    row.prop(obj, emitter.CHOICES[p.mode][0], text="", icon='DOWNARROW_HLT', icon_only=True)
+    menu = row.row(align=True)
+    menu.ui_units_x = 1
+    menu.prop(obj, emitter.CHOICES[p.mode][0], text="", icon_only=True)  # Blender draws the arrow itself
     if mode == emitter.RANDOM:
         col.prop(emitter.slot(mod, ids[second]), "value", text="Max")
     elif mode != emitter.CONSTANT:

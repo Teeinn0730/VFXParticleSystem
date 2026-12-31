@@ -1,6 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The nodes that wrap points in a liquid-looking mesh.
 
+Volume Smooth averages the distance to the surface before there is a mesh, so that drops flow together into sheets
+and strands. That alone would swallow small drops, so slightly smaller balls are added to the result again. Blender has
+nodes that smooth a distance grid properly as well, but they took 20 to 100 times as long.
+
 Smoothing pulls every vertex towards its neighbours. Where a strand of liquid tears, that leaves a needle which
 hardly gets shorter, as its vertices crowd at the tip. The curvature step finds such places by how thin the
 liquid is there, holds everything else still, and lets them sink back until they are level with their
@@ -17,6 +21,8 @@ LOOSE = 0.3, 0.6  # average thinness from which a separate piece starts to count
 LOST = 0.25, 0.45  # part of its volume a piece may lose before it starts to count, and counts, as thin all over
 SMALL = 1.8, 1.3  # radius of the droplet, in voxels, from which it starts to form, and forms
 SPREAD = 3  # iterations that blend it into the surroundings
+KEEP = 0.8  # size of the balls that are added again after smoothing the volume
+STREAK, STEP, TAIL = 8, 0.7, 0.5  # most balls behind a fast drop, their distance in radii, and the size of the last one
 
 
 def wrap(tree, points, radius, settings, x=0):
@@ -69,7 +75,33 @@ def wrap(tree, points, radius, settings, x=0):
     def doubled(value):
         return math('MINIMUM', math('MULTIPLY', value, 2.0), 1.0)
 
+    def choose(kind, condition, no, yes):
+        n = node('GeometryNodeSwitch', input_type=kind)
+        link(condition, n.inputs["Switch"])
+        link(no, n.inputs["False"])
+        link(yes, n.inputs["True"])
+        return n.outputs[0]
+
     voxel, strength = settings["Voxel Size"], settings["Curvature Smooth"]
+    position = node('GeometryNodeInputPosition').outputs[0]
+
+    # Fast drops pull a tail of smaller balls behind them.
+    velocity = node('GeometryNodeInputNamedAttribute', data_type='FLOAT_VECTOR')
+    velocity.inputs["Name"].default_value = "velocity"
+    tail = vector('SCALE', velocity.outputs["Attribute"], settings["Speed Stretch"])
+    length = node('ShaderNodeVectorMath', operation='LENGTH')
+    link(tail, length.inputs[0])
+    wanted = math('DIVIDE', length.outputs["Value"], math('MULTIPLY', radius, STEP))
+    balls = math('CEIL', math('MINIMUM', wanted, float(STREAK)), 0.0)
+    copies = node('GeometryNodeDuplicateElements', domain='POINT')
+    link(points, copies.inputs["Geometry"])
+    link(math('ADD', balls, 1.0), copies.inputs["Amount"])
+    along = math('DIVIDE', copies.outputs["Duplicate Index"], balls)
+    reach = math('MULTIPLY', along, math('DIVIDE', math('MINIMUM', wanted, float(STREAK)), wanted))
+    streaks = move(copies.outputs["Geometry"], vector('SUBTRACT', position, vector('SCALE', tail, reach)))
+    points = choose('GEOMETRY', math('GREATER_THAN', settings["Speed Stretch"], 0.0), points, streaks)
+    radius = math('MULTIPLY', radius, math('SUBTRACT', 1.0, math('MULTIPLY', along, 1.0 - TAIL)))
+
     volume = node('GeometryNodePointsToVolume')
     volume.inputs["Resolution Mode"].default_value = "Size"
     link(points, volume.inputs["Points"])
@@ -79,8 +111,35 @@ def wrap(tree, points, radius, settings, x=0):
     link(volume.outputs[0], mesh.inputs["Volume"])
     link(settings["Threshold"], mesh.inputs["Threshold"])
     link(settings["Adaptivity"], mesh.inputs["Adaptivity"])
-    position = node('GeometryNodeInputPosition').outputs[0]
-    surface = move(mesh.outputs[0], average(position, settings["Smooth Iterations"]))
+
+    def distance(radius):
+        """Distance to the nearest ball, in voxels. Blender only knows it up to one voxel from the surface."""
+        n = node('GeometryNodePointsToSDFGrid')
+        link(points, n.inputs["Points"])
+        link(voxel, n.inputs["Voxel Size"])
+        link(radius, n.inputs["Radius"])
+        return n.outputs[0]
+
+    amount = settings["Volume Smooth"]
+    spread = math('POWER', amount, 0.5)
+    wider = node('GeometryNodeGridDilateAndErode', data_type='FLOAT')  # room for the surface to move
+    link(distance(radius), wider.inputs["Grid"])
+    link(math('CEIL', spread, 0.0), wider.inputs["Steps"])
+    smooth = node('GeometryNodeGridMean', data_type='FLOAT')
+    link(wider.outputs[0], smooth.inputs["Grid"])
+    link(amount, smooth.inputs["Iterations"])
+    level = math('MINIMUM', math('MULTIPLY', spread, 0.15), 0.4)  # makes up for what thin parts lose
+    small = math('MAXIMUM', math('MULTIPLY', radius, KEEP), math('MINIMUM', radius, voxel))
+    both = node('GeometryNodeSDFGridBoolean', operation='UNION')
+    grids = next(s for s in both.inputs if s.enabled)
+    link(smooth.outputs[0], grids)
+    link(distance(math('SUBTRACT', small, math('MULTIPLY', level, voxel))), grids)
+    flowing = node('GeometryNodeGridToMesh')
+    link(both.outputs[0], flowing.inputs["Grid"])
+    link(level, flowing.inputs["Threshold"])
+    link(settings["Adaptivity"], flowing.inputs["Adaptivity"])
+    surface = choose('GEOMETRY', math('GREATER_THAN', amount, 0.0), mesh.outputs[0], flowing.outputs[0])
+    surface = move(surface, average(position, settings["Smooth Iterations"]))
 
     # Thickness: how far it is from a vertex straight through the liquid to the other side.
     limit = math('MULTIPLY', voxel, settings["Curvature Size"])
@@ -163,10 +222,7 @@ def wrap(tree, points, radius, settings, x=0):
     rounded = move(ball, blend(here, blend(start, ball_here, small), math('MULTIPLY', loose, doubled(strength))))
 
     place[:] = x + 1800, 0
-    choose = node('GeometryNodeSwitch', input_type='GEOMETRY')
-    link(math('GREATER_THAN', strength, 0.0), choose.inputs["Switch"])
-    link(surface, choose.inputs["False"])
-    link(rounded, choose.inputs["True"])
+    chosen = choose('GEOMETRY', math('GREATER_THAN', strength, 0.0), surface, rounded)
     smooth = node('GeometryNodeSetShadeSmooth')
-    link(choose.outputs[0], smooth.inputs["Geometry"])
+    link(chosen, smooth.inputs["Geometry"])
     return smooth.outputs[0]

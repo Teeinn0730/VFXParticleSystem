@@ -73,7 +73,7 @@ def save(tree, path=None):
 
 # --- Making one in the background
 
-COUNT = 1391  # nodes of a finished tree, for the progress
+COUNT = 1444  # nodes of a finished tree, for the progress
 waiters = set()  # who waits for the tree: "add", "convert"
 _process = _log = None
 _ready = False

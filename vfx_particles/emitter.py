@@ -98,8 +98,8 @@ MODULES = {
         ("Render As", I, 0, 0, 3), ("Mesh Object", 'Object', None, None, None), ("Random Rotation", B, True, None, None),
         ("Material", 'Material', None, None, None),
         ("Surface Radius", F, 2.0, 0.5, 3.0), ("Voxel Size", F, 0.07, 0.03, 1.0),
+        ("Speed Stretch", F, 0.0, 0.0, 0.2), ("Volume Smooth", I, 4, 0, 16),
         ("Threshold", F, 0.1, 0.01, 1.0), ("Adaptivity", F, 0.0, 0.0, 1.0), ("Smooth Iterations", I, 3, 0, 20),
-        # New inputs go last: identifiers count up, and trees of older versions get theirs in this order.
         (APPROVED, F, 0.0, None, None),
         ("Curvature Smooth", F, 0.0, 0.0, 1.0), ("Curvature Size", F, 0.4, 0.1, 2.0)]),
 }
@@ -158,7 +158,7 @@ PARAM_OF = {name: key for key, p in PARAMS.items() for name in (p.main, p.other)
 HIDDEN = {p.mode for p in PARAMS.values()} | {APPROVED}
 CURVES = [name for p in PARAMS.values() for name in p.curves] + ["Color Ramp"]
 # Upper face count of each level, with the measured cost of a million estimated faces on one frame.
-SECONDS, SECONDS_CURVATURE, GIGABYTES = 0.3, 1.6, 0.3
+SECONDS, SECONDS_CURVATURE, GIGABYTES = 0.3, 2.7, 0.3
 LEVELS = [(0.3e6, "Light"), (1e6, "Medium"), (3e6, "Heavy"), (math.inf, "Dangerous")]
 LIMIT = LEVELS[2][0]
 ON_BY_DEFAULT = {"Use Emission", "Use Size Curve"}
@@ -636,7 +636,12 @@ def _faces(m, get, count):
     square = (low * low + low * high + high * high) * (1 / 3)
     ratio = m.math('DIVIDE', get("Surface Radius") * 0.5, get("Voxel Size"))
     grown = _bounds(m, get, "Size Multiplier")[1] * get("Use Size Curve") + (1.0 - get("Use Size Curve"))
-    return count * square * ratio * ratio * (6 * math.pi) * (grown * grown)
+    # A tail adds the side of a cylinder. Falling makes drops faster than they were born, 5 m/s stands for that.
+    slowest, fastest = _bounds(m, get, "Speed")
+    length = get("Speed Stretch") * (m.math('MAXIMUM', fastest, slowest * -1.0) + 5.0)
+    width = (low + high) * get("Surface Radius") * 0.5
+    tail = m.math('MINIMUM', m.math('DIVIDE', length, width), surface.STREAK * surface.STEP / 2) + 1.0
+    return count * square * ratio * ratio * (6 * math.pi) * (grown * grown) * tail
 
 
 def _too_heavy(b, get, points):
@@ -921,14 +926,14 @@ def _write_curves(tree, saved):
 
 
 # After changing the nodes: raise VERSION, add the counts of the version before to RELEASED, run tools/package.py.
-VERSION_KEY, VERSION = "vfxp_version", 1  # 1.0.0 has 1391 nodes and 2368 links
+VERSION_KEY, VERSION = "vfxp_version", 2
 OLD_KEYS = ("avat_version", "mfb_particles")
 RENAMED = {"Volume": "Radius Thickness",  # in 0.9.0
            "Speed over Lifetime": "Velocity over Lifetime", "Use Speed Curve": "Use Velocity over Lifetime"}  # became its Speed Modifier
 # Node and link counts of trees made by Advanced VAT 0.2.x, 0.3.0, 0.4.0, 0.5.0 to 0.6.3, 0.7.0, 0.8.0, 0.9.0 to 0.10.1 and 0.11.x,
-# and by Manta Flipbook 0.1.0 to 0.5.0. # Anything else was edited by hand.
+# by Manta Flipbook 0.1.0 to 0.5.0, and by 1.0.0 to 2.0.0 of this add-on. Anything else was edited by hand.
 RELEASED = {(517, 857), (559, 929), (584, 967), (573, 950), (616, 1005), (692, 1149), (708, 1177), (775, 1268),
-            (483, 797)}
+            (483, 797), (1391, 2368)}
 
 
 
@@ -990,6 +995,7 @@ def _upgrade(tree):
             values = {name: tuple(v) if hasattr(v, "__len__") and not isinstance(v, str) else v for name, v in values.items()}
             if "Speed Curve" in curves and "Speed Modifier Mode" not in before:
                 values["Speed Modifier Mode"] = CURVE
+            values.setdefault("Volume Smooth", 0)  # the liquid stays as it was
             mod.node_group = new
             for item in inputs:
                 default = getattr(item, "default_value", None)
@@ -1144,14 +1150,14 @@ def liquid_cost(obj):
     ids = identifiers(mod)
 
     def get(name):
-        return slot(mod, ids[name]).value
+        return slot(mod, ids[name]).value if name in ids else 0.0  # a tree edited by hand stays at its version
 
     return _faces(_Numbers, get, _peak_particles(_Numbers, get))
 
 
 def seconds(obj, cost):
     """Estimated time of one frame. Most of it goes into the curvature step."""
-    return cost / 1e6 * (SECONDS_CURVATURE if value(obj, "Curvature Smooth") > 0 else SECONDS)
+    return cost / 1e6 * (SECONDS * (1 + value(obj, "Volume Smooth", 0) / 16) + (SECONDS_CURVATURE if value(obj, "Curvature Smooth") > 0 else 0))
 
 
 def level(cost):
