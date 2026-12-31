@@ -100,6 +100,7 @@ MODULES = {
         ("Surface Radius", F, 2.0, 0.5, 3.0), ("Voxel Size", F, 0.07, 0.03, 1.0),
         ("Speed Stretch", F, 0.0, 0.0, 0.2), ("Volume Smooth", I, 4, 0, 16),
         ("Threshold", F, 0.1, 0.01, 1.0), ("Adaptivity", F, 0.0, 0.0, 1.0), ("Smooth Iterations", I, 3, 0, 20),
+        ("Min Thickness", F, 0.0, 0.0, 0.2),
         (APPROVED, F, 0.0, None, None),
         ("Curvature Smooth", F, 0.0, 0.0, 1.0), ("Curvature Size", F, 0.4, 0.1, 2.0)]),
 }
@@ -160,7 +161,7 @@ PARAM_OF = {name: key for key, p in PARAMS.items() for name in (p.main, p.other)
 HIDDEN = {p.mode for p in PARAMS.values()} | {APPROVED}
 CURVES = [name for p in PARAMS.values() for name in p.curves] + ["Color Ramp"]
 # Upper face count of each level, with the measured cost of a million estimated faces on one frame.
-SECONDS, SECONDS_CURVATURE, GIGABYTES = 0.3, 2.7, 0.3
+SECONDS, SECONDS_THIN, SECONDS_CURVATURE, GIGABYTES = 0.3, 0.15, 2.7, 0.3
 LEVELS = [(0.3e6, "Light"), (1e6, "Medium"), (3e6, "Heavy"), (math.inf, "Dangerous")]
 LIMIT = LEVELS[2][0]
 ON_BY_DEFAULT = {"Use Emission", "Use Size Curve"}
@@ -950,14 +951,14 @@ def _write_curves(tree, saved):
 
 
 # After changing the nodes: raise VERSION, add the counts of the version before to RELEASED, run tools/package.py.
-VERSION_KEY, VERSION = "vfxp_version", 4
+VERSION_KEY, VERSION = "vfxp_version", 5
 OLD_KEYS = ("avat_version", "mfb_particles")
 RENAMED = {"Volume": "Radius Thickness",  # in 0.9.0
            "Speed over Lifetime": "Velocity over Lifetime", "Use Speed Curve": "Use Velocity over Lifetime"}  # became its Speed Modifier
 # Node and link counts of trees made by Advanced VAT 0.2.x, 0.3.0, 0.4.0, 0.5.0 to 0.6.3, 0.7.0, 0.8.0, 0.9.0 to 0.10.1 and 0.11.x,
-# by Manta Flipbook 0.1.0 to 0.5.0, and by 1.0.0 to 2.0.0 and 2.1.0 to 2.3.1 of this add-on. Anything else was edited by hand.
+# by Manta Flipbook 0.1.0 to 0.5.0, and by 1.0.0 to 2.0.0 and 2.1.0 to 2.4.0 of this add-on. Anything else was edited by hand.
 RELEASED = {(517, 857), (559, 929), (584, 967), (573, 950), (616, 1005), (692, 1149), (708, 1177), (775, 1268),
-            (483, 797), (1391, 2368), (1444, 2456), (1458, 2481)}
+            (483, 797), (1391, 2368), (1444, 2456), (1458, 2481), (1460, 2482)}
 
 
 
@@ -1181,7 +1182,8 @@ def liquid_cost(obj):
 
 def seconds(obj, cost):
     """Estimated time of one frame. Most of it goes into the curvature step."""
-    return cost / 1e6 * (SECONDS * (1 + value(obj, "Volume Smooth", 0) / 16) + (SECONDS_CURVATURE if value(obj, "Curvature Smooth") > 0 else 0))
+    return cost / 1e6 * (SECONDS * (1 + value(obj, "Volume Smooth", 0) / 16) + (SECONDS_THIN if value(obj, "Min Thickness", 0) > 0 else 0)
+                         + (SECONDS_CURVATURE if value(obj, "Curvature Smooth") > 0 else 0))
 
 
 def level(cost):

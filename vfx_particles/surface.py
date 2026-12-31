@@ -187,17 +187,28 @@ def wrap(tree, points, radius, settings, x=0):
         link(piece, n.inputs["Group ID"])
         return next(s for s in n.outputs if s.enabled and s.name == "Total")
 
-    place[:] = x, -400
-    rounded, piece = keep(surface, Piece=node('GeometryNodeInputMeshIsland').outputs["Island Index"])
-    share = math('DIVIDE', 1.0, of_piece(1.0))
-    center = vector('SCALE', of_piece(position, 'VECTOR'), share)
-
     def volume_of_piece():
         """Three times the volume: the faces make cones with the origin."""
         height = node('ShaderNodeVectorMath', operation='DOT_PRODUCT')
         link(position, height.inputs[0])
         link(normal, height.inputs[1])
         return of_piece(math('MULTIPLY', height.outputs["Value"], node('GeometryNodeInputMeshFaceArea').outputs[0]), domain='FACE')
+
+    # Leave out what is too small or too thin. A ball counts with its diameter, a long strand with 1.5 times that.
+    place[:] = x, 400
+    pieces, piece = keep(surface, Piece=node('GeometryNodeInputMeshIsland').outputs["Island Index"])
+    skin = of_piece(node('GeometryNodeInputMeshFaceArea').outputs[0], domain='FACE')
+    thickness = math('ABSOLUTE', math('DIVIDE', math('MULTIPLY', volume_of_piece(), 2.0), skin), 0.0)
+    pieces, thickness = keep(pieces, Thickness=thickness)
+    without = node('GeometryNodeDeleteGeometry', domain='POINT')
+    link(pieces, without.inputs["Geometry"])
+    link(math('LESS_THAN', thickness, settings["Min Thickness"]), without.inputs["Selection"])
+    surface = choose('GEOMETRY', math('GREATER_THAN', settings["Min Thickness"], 0.0), surface, without.outputs[0])
+
+    place[:] = x, -400
+    rounded, piece = keep(surface, Piece=node('GeometryNodeInputMeshIsland').outputs["Island Index"])
+    share = math('DIVIDE', 1.0, of_piece(1.0))
+    center = vector('SCALE', of_piece(position, 'VECTOR'), share)
 
     volume = math('MAXIMUM', volume_of_piece(), 0.0)
     size = math('POWER', math('MULTIPLY', volume, 1 / (4 * pi)), 1 / 3)

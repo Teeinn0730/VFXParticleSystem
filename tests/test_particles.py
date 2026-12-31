@@ -1670,6 +1670,20 @@ def test_flow():
         lost = [n for n in (1, 4, 16) if liquid(**{"Volume Smooth": n, "Smooth Iterations": 0})[1] < enough]
         check(f"flow: drops of {radius} voxels survive", not lost, str(lost))
 
+    # Small ones are left out, whole pieces at a time. The volume of the mesh is a little below that of the ball.
+    for size, smooth in ((0.1, 0), (0.1, 4), (0.2, 4)):
+        for frame in (1, 2, 3, 4):
+            emitter.set_inputs(obj, **{"Size Min": size, "Size Max": size, "Volume Smooth": smooth, "Smooth Iterations": 0, "Min Thickness": 0.0})
+            scene.frame_set(frame)
+        every = liquid()
+        counts = [liquid(**{"Min Thickness": 2 * size * f})[1] for f in (0.01, 0.6, 1.4)]
+        check(f"min thickness: balls of {2 * size} m, smooth {smooth}", counts == [every[1], every[1], 0], f"{every[1]} pieces, then {counts}")
+    for frame in (1, 2, 3, 4):
+        emitter.set_inputs(obj, **{"Size Min": 0.05, "Size Max": 0.3})
+        scene.frame_set(frame)
+    counts = [liquid(**{"Min Thickness": t})[1] for t in (0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.7)]
+    check("min thickness: the small ones go first", counts == sorted(counts, reverse=True) and counts[0] > counts[3] > 0 == counts[-1], str(counts))
+
     # One drop falling fast: the tail points up, is as long as asked for and stays below the estimate.
     scene, obj = new_emitter(20, **{"Render As": 2, "Rate": 0.0, "Burst Count": 1, "Size Min": 0.2, "Size Max": 0.2, "Speed Min": -10.0, "Speed Max": -10.0, "Angle": 0.0,
                                     "Radius": 0.0, "Gravity": 0.0, "Use Size Curve": False, "Voxel Size": 0.03, "Smooth Iterations": 0})
