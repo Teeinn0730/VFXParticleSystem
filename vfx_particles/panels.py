@@ -130,7 +130,10 @@ def _draw_param(layout, obj, mod, ids, name):
         for node in [nodes.get(n) for n in p.curves[:1 if mode == emitter.CURVE else 2]]:
             if node:
                 col.template_curve_mapping(node, "mapping", type='VECTOR' if node.type == 'CURVE_VEC' else 'NONE')
-        col.label(text="From 0 to Duration" if p.clock == emitter.SYSTEM else "From birth to death", icon='TIME')
+        col.label(text=CLOCKS[p.clock], icon='TIME')
+
+
+CLOCKS = {emitter.SYSTEM: "From 0 to Duration", emitter.LIFE: "From birth to death", emitter.TIMELINE: "From Timeline Start to End"}
 
 
 def _draw_timeline(layout, scene):

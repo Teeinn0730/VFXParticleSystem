@@ -54,6 +54,16 @@ def add_colliders(name):
         mod.effector_settings.use_plane_init = any(n == 1 for n in uses.values())  # open meshes have no inside
 
 
+def pin_timeline(scene):
+    """The dissolving smoke source follows the range of the timeline (see emitter._timeline), which is about to change."""
+    for tree in bpy.data.node_groups:
+        node = tree.nodes.get("Timeline")
+        if node and node.type == 'MAP_RANGE':
+            for name, value in (("From Min", scene.frame_start), ("From Max", scene.frame_end)):
+                node.inputs[name].driver_remove("default_value")
+                node.inputs[name].default_value = value
+
+
 def bake(scene, job, parts):
     if job["colliders"]:
         add_colliders(job["colliders"])
@@ -65,6 +75,7 @@ def bake(scene, job, parts):
     s.use_adaptive_domain = False
     s.resolution_max = job["resolution"]
     s.cache_frame_start, s.cache_frame_end = scene.frame_start, job["last"]
+    pin_timeline(scene)
     scene.frame_end = job["last"]
     bpy.context.view_layer.objects.active = domain
     domain.select_set(True)

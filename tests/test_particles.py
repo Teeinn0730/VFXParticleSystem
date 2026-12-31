@@ -1767,18 +1767,43 @@ def test_dissolve():
     obj.vfxp_mode_dissolve_strength = 'CURVE'
     check("dissolve curve: works at once", emitter.value(obj, "Dissolve Strength") == 1)
 
-    def by_age(**values):
-        """Share that is left of every tenth of the life."""
-        kept = left(**values)
-        tenths = [[k in kept for k, v in part.items() if n / 10 <= v < (n + 1) / 10] for n in range(10)]
-        return [float(np.mean(t)) if t else 0.0 for t in tenths]
-
-    shares = by_age()
-    check("dissolve curve: whole at birth, gone at death", shares[0] > 0.9 and 0.2 < np.mean(shares[4:6]) < 0.8 and shares[9] < 0.1, " ".join(f"{v:.2f}" for v in shares))
+    # Over the timeline: the same as the constant that the curve has at this moment. The end is moved, not the particles.
+    set_curve(obj, "Dissolve Strength", (1.0, -1.0))
+    now, equal, counts = scene.frame_current, True, []
+    for start, end in ((1, 2 * now - 1), (1, 3 * now - 2), (1, now), (1, now - 5), (now - 10, now + 30)):
+        scene.frame_start, scene.frame_end = start, end
+        part_of = min(max((now - start) / (end - start), 0.0), 1.0)
+        curve = left(**{"Dissolve Strength Mode": 1, "Dissolve Strength": 1.0})
+        constant = left(**{"Dissolve Strength Mode": 0, "Dissolve Strength": 1.0 - 2.0 * part_of})
+        same = len(set(curve) ^ set(constant)) <= len(whole) * 0.005
+        equal &= same
+        counts.append(len(curve))
+        if not same:
+            print("  timeline", start, end, len(curve), len(constant))
+    check("dissolve curve: runs over the timeline", equal and counts[2] == 0 and len(whole) > counts[1] > counts[0] > 0, str(counts))
+    emitter.set_inputs(obj, **{"Dissolve Strength Mode": 1, "Dissolve Strength": 1.0})
+    scene.frame_start, scene.frame_end = 1, 2 * now - 1
+    half = left()
+    scene.use_preview_range, scene.frame_preview_start, scene.frame_preview_end = True, 1, now
+    check("dissolve curve: a preview range changes nothing", left() == half and 0 < len(half) < len(whole))
+    scene.use_preview_range = False
+    kept_tree = emitter.modifier(obj).node_group
+    emitter.modifier(obj).node_group = kept_tree.copy()
+    scene.frame_end = now
+    check("dissolve curve: a copied tree follows too", not left())
+    copied, emitter.modifier(obj).node_group = emitter.modifier(obj).node_group, kept_tree
+    bpy.data.node_groups.remove(copied)
+    scene.frame_end = 2 * now - 1
+    from vfx_particles import worker
+    worker.pin_timeline(scene)
+    scene.frame_end = 4 * now
+    check("dissolve curve: stays when pinned for a simulation", left() == half)
     set_curve(obj, "Dissolve Strength", (0.0, 0.0))
     check("dissolve curve: flat equals the constant", left() == before)
-    faster = by_age(**{"Dissolve Strength Mode": 3})
-    check("dissolve: random between two curves", faster[8] < 0.5 and faster[0] > 0.3, " ".join(f"{v:.2f}" for v in faster))
+    set_curve(obj, "Dissolve Strength", (1.0, 1.0))
+    set_curve(obj, "Dissolve Strength", (-1.0, -1.0), second=True)
+    spread = left(**{"Dissolve Strength Mode": 3})
+    check("dissolve: random between two curves", 0.3 < len(spread) / len(whole) < 0.7, f"{len(spread)} of {len(whole)}")
     spread = left(**{"Dissolve Strength Mode": 2, "Dissolve Strength": -1.0, "Dissolve Strength Max": 1.0})
     check("dissolve: random between two constants", 0.3 < len(spread) / len(whole) < 0.7, f"{len(spread)} of {len(whole)}")
     check("dissolve: the ends of random", left(**{"Dissolve Strength": 1.0}) == whole and not left(**{"Dissolve Strength": -1.0, "Dissolve Strength Max": -1.0}))
