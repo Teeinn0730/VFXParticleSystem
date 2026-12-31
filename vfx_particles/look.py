@@ -11,7 +11,6 @@ OLD_BILLBOARD, OLD_VIEW = "avat_material_billboard", "AVAT View"  # left behind 
 def _material(name):
     material = bpy.data.materials.new(name)
     material[KIND] = 'SURFACE'
-    material.use_nodes = True
     # Dithered transparency sorts correctly inside one mesh, which blending does not.
     material.surface_render_method = 'DITHERED'
     tree = material.node_tree

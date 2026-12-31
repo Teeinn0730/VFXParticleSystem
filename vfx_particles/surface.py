@@ -70,7 +70,8 @@ def wrap(tree, points, radius, settings, x=0):
         return math('MINIMUM', math('MULTIPLY', value, 2.0), 1.0)
 
     voxel, strength = settings["Voxel Size"], settings["Curvature Smooth"]
-    volume = node('GeometryNodePointsToVolume', resolution_mode='VOXEL_SIZE')
+    volume = node('GeometryNodePointsToVolume')
+    volume.inputs["Resolution Mode"].default_value = "Size"
     link(points, volume.inputs["Points"])
     link(voxel, volume.inputs["Voxel Size"])
     link(radius, volume.inputs["Radius"])

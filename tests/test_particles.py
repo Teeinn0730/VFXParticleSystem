@@ -501,32 +501,33 @@ def test_upgrade_paths():
     ids = emitter.identifiers(mod)
     twin = obj.copy()
     bpy.context.scene.collection.objects.link(twin)
-    mod[ids["Speed Max"]] = 7.5
+    emitter.slot(mod, ids["Speed Max"]).value = 7.5
     for frame, rate in ((1, 10.0), (20, 50.0)):
-        mod[ids["Rate"]] = rate
-        mod.keyframe_insert(f'["{ids["Rate"]}"]', frame=frame)
+        emitter.slot(mod, ids["Rate"]).value = rate
+        emitter.slot(mod, ids["Rate"]).keyframe_insert("value", frame=frame)
     twin.animation_data_create().action = obj.animation_data.action
-    own = mod.driver_add(f'["{ids["Drag"]}"]').driver
+    twin.animation_data.action_slot = obj.animation_data.action_slot
+    own = emitter.slot(mod, ids["Drag"]).driver_add("value").driver
     own.expression = "2.5"
     other = bpy.data.objects.new("Reader", None)
     bpy.context.scene.collection.objects.link(other)
     reader = other.driver_add("location", 0).driver
     variable = reader.variables.new()
-    variable.targets[0].id, variable.targets[0].data_path = obj, f'modifiers["{mod.name}"]["{ids["Speed Max"]}"]'
+    variable.targets[0].id, variable.targets[0].data_path = obj, emitter.path(mod, ids["Speed Max"])
     reader.expression = variable.name
     start = time.perf_counter()
     emitter.upgrade_trees()
     print(f"    {time.perf_counter() - start:.2f} s for {len(bpy.data.objects) - 1} particle objects")
     mod, second = emitter.modifier(obj), emitter.modifier(twin)
     ids = emitter.identifiers(mod)
-    check("upgrade: values", mod[ids["Speed Max"]] == 7.5 and emitter.VERSION_KEY in mod.node_group)
+    check("upgrade: values", emitter.slot(mod, ids["Speed Max"]).value == 7.5 and emitter.VERSION_KEY in mod.node_group)
     check("upgrade: a shared tree stays shared", mod.node_group == second.node_group)
     bpy.context.scene.frame_set(20)
     bpy.context.view_layer.update()
     deps = bpy.context.evaluated_depsgraph_get()
-    rates = [o.evaluated_get(deps).modifiers[mod.name][ids["Rate"]] for o in (obj, twin)]
+    rates = [emitter.slot(o.evaluated_get(deps).modifiers[mod.name], ids["Rate"]).value for o in (obj, twin)]
     check("upgrade: keyframes, also of a shared action", np.allclose(rates, 50), str(rates))
-    check("upgrade: drivers", abs(obj.evaluated_get(deps).modifiers[mod.name][ids["Drag"]] - 2.5) < 1e-6
+    check("upgrade: drivers", abs(emitter.slot(obj.evaluated_get(deps).modifiers[mod.name], ids["Drag"]).value - 2.5) < 1e-6
           and abs(other.evaluated_get(deps).location.x - 7.5) < 1e-6)
     check("upgrade: no old trees left", not [t.name for t in bpy.data.node_groups if t.name.startswith(emitter.OLD_GROUPS)] and not bpy.data.libraries)
 
@@ -547,10 +548,7 @@ class _Layout:
             known = bpy.types.UILayout.bl_rna.functions[name].parameters
             assert not set(kw) - set(known.keys()), (name, kw)
             if name in {"prop", "prop_search"}:
-                if args[1].startswith("["):
-                    args[0].path_resolve(args[1])
-                else:
-                    assert args[1] in args[0].bl_rna.properties, args[1]
+                assert args[1] in args[0].bl_rna.properties, args[1]
                 self.seen.append((kw.get("text") or args[1]))
             elif name in {"operator", "operator_enum", "operator_menu_enum"}:
                 module, function = args[0].split(".")
@@ -988,7 +986,7 @@ def test_motion():
         for frame, x in ((1, 0.0), (25, 4.0)):
             obj.location.x = x
             obj.keyframe_insert("location", frame=frame)
-        for curve in obj.animation_data.action.fcurves:
+        for curve in emitter.fcurves(obj.animation_data):
             for k in curve.keyframe_points:
                 k.interpolation = 'LINEAR'
         x = np.sort(simulate(scene, obj)[25]["position"][:, 0])
@@ -1062,8 +1060,8 @@ def test_emitter_vat():
 
 
 def slider(mod, name):
-    ui = mod.id_properties_ui(emitter.identifiers(mod)[name]).as_dict()
-    return ui["soft_min"], ui["soft_max"], ui["min"], ui["max"]
+    ui = emitter.slot(mod, emitter.identifiers(mod)[name]).bl_rna.properties["value"]
+    return ui.soft_min, ui.soft_max, ui.hard_min, ui.hard_max
 
 
 def test_sliders():
@@ -1112,7 +1110,7 @@ def test_guard():
                                         ("looping bursts", 'BURST', {"Burst Count": 50, "Looping": True, "Duration": 0.5}, 96)):
         scene, obj = new_emitter(last, preset, **values)
         ids = emitter.identifiers(emitter.modifier(obj))
-        guess = emitter._peak_particles(emitter._Numbers, lambda n: emitter.modifier(obj)[ids[n]])
+        guess = emitter._peak_particles(emitter._Numbers, lambda n: emitter.slot(emitter.modifier(obj), ids[n]).value)
         real = max(len(c["id"]) for c in simulate(scene, obj).values())
         check(f"estimate {label}: particle count", 0.93 * real <= guess <= 1.8 * real, f"{guess:.0f} for {real}")
     scene, obj = new_emitter(72, **{"Render As": 2, "Voxel Size": 0.02, "Use Size Curve": False})
@@ -1169,10 +1167,10 @@ def test_guard():
     # Keyframes can make it heavy half way through.
     emitter.set_inputs(obj, **{"Voxel Size": 0.07})
     mod = emitter.modifier(obj)
-    path = f'["{emitter.identifiers(mod)["Voxel Size"]}"]'
+    animated = emitter.slot(mod, emitter.identifiers(mod)["Voxel Size"])
     for frame, voxel in ((1, 0.07), (10, 0.07), (12, 0.001)):
         emitter.set_inputs(obj, **{"Voxel Size": voxel})
-        mod.keyframe_insert(path, frame=frame)
+        animated.keyframe_insert("value", frame=frame)
     scene.frame_set(1)
     try:
         run("Bad", mode='FLUID')
@@ -1335,10 +1333,10 @@ def test_playback():
     # Animated values change on every frame. That must not start replays, new keyframes must.
     scene, obj = new_emitter(60)
     mod = emitter.modifier(obj)
-    path = f'["{emitter.identifiers(mod)["Rate"]}"]'
+    animated = emitter.slot(mod, emitter.identifiers(mod)["Rate"])
     for frame, rate in ((1, 10.0), (60, 200.0)):
-        mod[emitter.identifiers(mod)["Rate"]] = rate
-        mod.keyframe_insert(path, frame=frame)
+        animated.value = rate
+        animated.keyframe_insert("value", frame=frame)
         obj.location.x = frame / 20
         obj.keyframe_insert("location", frame=frame)
     playback._on_load()
@@ -1350,7 +1348,7 @@ def test_playback():
         state.dirty = True
         replays += settle()
     check("resimulate: animation does not trigger it", replays == 0, f"{replays} replays")
-    obj.animation_data.action.fcurves[0].keyframe_points[1].co.y += 50
+    emitter.fcurves(obj.animation_data)[0].keyframe_points[1].co.y += 50
     state.dirty = True
     check("resimulate: an edited keyframe does", settle() == 1)
 
@@ -1591,22 +1589,30 @@ def test_smooth():
 
     voxel = 0.05
     for preset, radius, adaptivity in (('FOUNTAIN', 1.0, 0.0), ('FOUNTAIN', 3.0, 0.95), ('DRIFT', 1.0, 0.5), ('DRIFT', 1.25, 0.95), ('DRIFT', 1.5, 0.95)):
-        scene, obj = new_emitter(24, preset, **{"Render As": 2, "Voxel Size": voxel, "Threshold": 0.26, "Surface Radius": radius,
-                                                "Adaptivity": adaptivity, "Smooth Iterations": 12})
-        for frame in range(1, 21):
-            scene.frame_set(frame)
-        plain = shape(**{"Curvature Smooth": 0.0})
-        usual = shape(**{"Curvature Smooth": 1.0})
-        full = shape(**{"Curvature Size": 1.0})
-        label = f"curvature {preset} radius {radius}, adaptivity {adaptivity}"
+        label, before, after, kept, kept_usual = f"curvature {preset} radius {radius}, adaptivity {adaptivity}", [], [], [], []
+        whole = finite = True
+        # One thin web more or less decides about a single DRIFT, so what counts is the middle one of several.
+        for seed in range(8 if preset == 'DRIFT' else 1):
+            scene, obj = new_emitter(24, preset, **{"Render As": 2, "Voxel Size": voxel, "Threshold": 0.26, "Surface Radius": radius,
+                                                    "Adaptivity": adaptivity, "Smooth Iterations": 12, "Seed": seed})
+            for frame in range(1, 21):
+                scene.frame_set(frame)
+            plain = shape(**{"Curvature Smooth": 0.0})
+            usual = shape(**{"Curvature Smooth": 1.0})
+            full = shape(**{"Curvature Size": 1.0})
+            before.append(plain[1])
+            after.append(full[1] / max(plain[1], 0.01))
+            kept.append(full[0] / plain[0])
+            kept_usual.append(usual[0] / plain[0])
+            whole &= plain[3] == full[3]
+            finite &= bool(np.isfinite(full[2]).all())
         if (preset, radius) != ('FOUNTAIN', 1.0):  # droplets smaller than a voxel are thin, but round
             # Webs that are thin all over are left alone on purpose. Radius 1 has loose tips and shards.
             most = 0.75 if (preset, radius) == ('DRIFT', 1.0) else 1.0
-            check(f"{label}: fewer needles", full[1] <= max(plain[1] * most, 0.01), f"{plain[1]:.1%} of the surface before, {full[1]:.1%} after")
-        check(f"{label}: nothing comes apart", plain[3] == full[3], f"{len(full[3])} faces")
-        check(f"{label}: volume", full[0] > 0.7 * plain[0] and usual[0] > 0.75 * plain[0],
-              f"{usual[0] / plain[0]:.0%}, size 1: {full[0] / plain[0]:.0%}")
-        check(f"{label}: finite", bool(np.isfinite(full[2]).all()))
+            check(f"{label}: fewer needles", np.median(after) <= most, f"{np.median(before):.1%} of the surface before, {np.median(after):.0%} of that after")
+        check(f"{label}: nothing comes apart", whole)
+        check(f"{label}: volume", np.median(kept) > 0.7 and np.median(kept_usual) > 0.75, f"{np.median(kept_usual):.0%}, size 1: {np.median(kept):.0%}")
+        check(f"{label}: finite", finite)
 
 
 def test_dissolve():
@@ -1681,10 +1687,10 @@ def test_dissolve():
     # Baked with a keyframed strength, down to empty frames at the end.
     scene, obj = new_emitter(24, **{"Render As": 2, "Use Dissolve": True})
     mod = emitter.modifier(obj)
-    path = f'["{emitter.identifiers(mod)["Dissolve Strength"]}"]'
+    animated = emitter.slot(mod, emitter.identifiers(mod)["Dissolve Strength"])
     for frame, strength in ((12, 1.0), (22, -1.0)):
         emitter.set_inputs(obj, **{"Dissolve Strength": strength})
-        mod.keyframe_insert(path, frame=frame)
+        animated.keyframe_insert("value", frame=frame)
     select(obj)
     outcome = run("FluidDissolve", mode='FLUID', engine='UNITY', precision='PNG16')
     check_fluid("FluidDissolve", obj, outcome, 1 / 60000, preview_tolerance=5e-4)
@@ -1733,7 +1739,7 @@ def old_file(name):
     bpy.ops.wm.open_mainfile(filepath=path)
     obj = next(o for o in bpy.data.objects if emitter.modifier(o))
     check("old file: values and keyframes survive", abs(emitter.value(obj, "Rate") - 300) < 1e-3 and obj.animation_data is not None
-          and any(emitter.identifiers(emitter.modifier(obj))["Gravity"] in c.data_path for c in obj.animation_data.action.fcurves))
+          and any(emitter.identifiers(emitter.modifier(obj))["Gravity"] in c.data_path for c in emitter.fcurves(obj.animation_data)))
     ramp = [(round(e.position, 2), tuple(np.round(e.color, 2))) for e in emitter.modifier(obj).node_group.nodes["Color Ramp"].color_ramp.elements]
     curve = [tuple(np.round(p.location, 2)) for p in emitter.modifier(obj).node_group.nodes["Size Curve"].mapping.curves[0].points]
     check("old file: curves survive", ramp == [(0.0, (0.6, 0.9, 1.0, 1.0)), (0.3, (0.0, 0.0, 1.0, 0.0)), (0.7, (1.0, 0.0, 0.0, 0.5))]
@@ -1764,28 +1770,41 @@ def test_old_040(): old_file("old040")
 
 
 def test_old_results():
-    """The file and the numbers beside it were made with Advanced VAT 0.10.1. Upgraded, every particle has to be where it was."""
-    path = os.path.join(ROOT, "tests", "old_files", "v0101.blend")
-    bpy.ops.wm.open_mainfile(filepath=path)
-    scene, found = bpy.context.scene, {}
-    objects = [o for o in bpy.data.objects if emitter.modifier(o)]
-    check("old results: taken over", len(objects) == 3 and all(emitter.VERSION_KEY in emitter.modifier(o).node_group for o in objects))
-    for frame in range(1, 31):
-        scene.frame_set(frame)
-    for i in bpy.context.evaluated_depsgraph_get().object_instances:
-        data = i.object.data
-        if i.object.type == 'POINTCLOUD':
-            for name in ("position", "velocity", "age", "size", "id"):
-                a = data.attributes[name]
-                wide = a.data_type == 'FLOAT_VECTOR'
-                found[i.parent.name + name] = out = np.empty(len(data.points) * (3 if wide else 1), np.int32 if name == "id" else np.float32)
-                a.data.foreach_get("vector" if wide else "value", out)
-        elif i.object.type == 'MESH' and len(data.vertices):
-            found[i.object.name + "mesh"] = out = np.empty(len(data.vertices) * 3, np.float32)
-            data.vertices.foreach_get("co", out)
-    wanted = np.load(path + ".npz")
-    off = {k: float(np.abs(wanted[k] - found[k]).max()) if k in found and len(found[k]) == len(wanted[k]) else 9 for k in wanted}
-    check("old results: identical", set(wanted) == set(found) and max(off.values()) == 0, str(max(off.items(), key=lambda v: v[1])))
+    """Files saved by Advanced VAT 0.10.1 and by 1.0.1 of this add-on in Blender 4.3, with the numbers beside them. Every particle has to be
+    where it was. Liquids may differ by less than a voxel, as this Blender places the vertices a little differently."""
+    for name in ("v0101", "v101"):
+        path = os.path.join(ROOT, "tests", "old_files", name + ".blend")
+        bpy.ops.wm.open_mainfile(filepath=path)
+        scene, found = bpy.context.scene, {}
+        objects = [o for o in bpy.data.objects if emitter.modifier(o)]
+        check(f"{name}: taken over", len(objects) >= 3 and all(emitter.VERSION_KEY in emitter.modifier(o).node_group for o in objects))
+        for frame in range(1, 31):
+            scene.frame_set(frame)
+        for i in bpy.context.evaluated_depsgraph_get().object_instances:
+            data = i.object.data
+            if i.object.type == 'POINTCLOUD':
+                for part in ("position", "velocity", "age", "size", "id"):
+                    a = data.attributes[part]
+                    wide = a.data_type == 'FLOAT_VECTOR'
+                    found[i.parent.name + part] = out = np.empty(len(data.points) * (3 if wide else 1), np.int32 if part == "id" else np.float32)
+                    a.data.foreach_get("vector" if wide else "value", out)
+            elif i.object.type == 'MESH' and len(data.vertices):
+                found[i.object.name + "mesh"] = out = np.empty(len(data.vertices) * 3, np.float32)
+                data.vertices.foreach_get("co", out)
+        wanted = np.load(path + ".npz")
+        points = [k for k in wanted if not k.endswith("mesh")]
+        off = {k: float(np.abs(wanted[k] - found[k]).max(initial=0)) if k in found and len(found[k]) == len(wanted[k]) else 9 for k in points}
+        check(f"{name}: particles identical", points and max(off.values()) == 0, str(max(off.items(), key=lambda v: v[1])))
+        for k in set(wanted) - set(points):
+            a, b = wanted[k].reshape(-1, 3), found.get(k, np.zeros((1, 3))).reshape(-1, 3)
+            corners = max(np.abs(a.min(0) - b.min(0)).max(), np.abs(a.max(0) - b.max(0)).max())
+            check(f"{name}: {k}", abs(len(a) / len(b) - 1) < 0.05 and corners < 0.07, f"{len(a)} vertices, now {len(b)}, corners off by {corners:.3f}")
+    s = scene.vfx_particles
+    check("1.0.1: smoke settings", (s.columns, s.rows, s.first_frame, s.preview_resolution) == (3, 2, 4, 24) and None not in (s.domain, s.source, s.particles, s.camera),
+          str((s.columns, s.rows, s.first_frame, s.preview_resolution)))
+    curves = emitter.fcurves(bpy.data.objects["Curves"].animation_data)
+    mod = emitter.modifier(bpy.data.objects["Curves"])
+    check("1.0.1: keyframes", [c.data_path for c in curves] == [emitter.path(mod, emitter.identifiers(mod)["Rate"])])
 
 
 def test_emitter_speed():

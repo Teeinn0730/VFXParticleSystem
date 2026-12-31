@@ -158,7 +158,6 @@ def use_gpu(scene, wanted):
 
 def data_material(density):
     mat = bpy.data.materials.new("VFX Data")
-    mat.use_nodes = True
     nodes, links = mat.node_tree.nodes, mat.node_tree.links
     nodes.clear()
     out, volume = nodes.new('ShaderNodeOutputMaterial'), nodes.new('ShaderNodeVolumePrincipled')
@@ -167,22 +166,21 @@ def data_material(density):
     volume.inputs["Color"].default_value = (0.8, 0.8, 0.8, 1)
     volume.inputs["Density"].default_value = density
     volume.inputs["Emission Color"].default_value = (0, 1, 0, 1)
-    links.new(flame.outputs["Fac"], volume.inputs["Emission Strength"])
+    links.new(flame.outputs["Factor"], volume.inputs["Emission Strength"])
     links.new(volume.outputs[0], out.inputs["Volume"])
     return mat
 
 
 def denoise_opacity(scene):
     """Cycles only cleans up the colors, so the grain of the opacity is removed by the compositor."""
-    scene.use_nodes = True
-    tree = scene.node_tree
-    tree.nodes.clear()
+    tree = scene.compositing_node_group = bpy.data.node_groups.new("VFX Data", 'CompositorNodeTree')
+    tree.interface.new_socket("Image", in_out='OUTPUT', socket_type='NodeSocketColor')
     layers, split = tree.nodes.new('CompositorNodeRLayers'), tree.nodes.new('CompositorNodeDenoise')
     layers.scene, layers.layer = scene, bpy.context.view_layer.name
     gray, back = tree.nodes.new('CompositorNodeCombineColor'), tree.nodes.new('CompositorNodeSeparateColor')
-    alpha, out = tree.nodes.new('CompositorNodeSetAlpha'), tree.nodes.new('CompositorNodeComposite')
-    alpha.mode = 'REPLACE_ALPHA'  # the colors stay as they are
-    split.use_hdr = False
+    alpha, out = tree.nodes.new('CompositorNodeSetAlpha'), tree.nodes.new('NodeGroupOutput')
+    alpha.inputs["Type"].default_value = "Replace Alpha"  # the colors stay as they are
+    split.inputs["HDR"].default_value = False
     link = tree.links.new
     for i in range(3):
         link(layers.outputs["Alpha"], gray.inputs[i])
@@ -208,7 +206,6 @@ def set_up_render(scene, job, parts):
     light.use_nodes = False
     light.color = (1, 0, 0)
     world = scene.world = bpy.data.worlds.new("VFX Data")
-    world.use_nodes = True
     world.node_tree.nodes["Background"].inputs[0].default_value = (0, 0, 1, 1)
     r = scene.render
     r.engine = 'CYCLES'

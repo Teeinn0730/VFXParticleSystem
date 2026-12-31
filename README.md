@@ -12,10 +12,10 @@
 
 ## 安裝
 
-需要 Blender 4.2 以上（在 4.3.2 測試）。
+需要 Blender 5.2 以上（在 5.2.6 LTS 測試）。Blender 4.2 到 4.5 請用 [1.0.1](../../releases/tag/v1.0.1)，原始碼在 [`blender-4.3`](../../tree/blender-4.3) 分支。
 
-1. 如果裝過 Advanced VAT 0.11.1 或更早的版本，先更新到 0.12.0。Manta Flipbook 已經併進來，可以停用。
-2. `Edit > Preferences > Get Extensions > 右上角 ∨ > Install from Disk`，選從 [Releases](../../releases/latest) 下載的 `VFXParticleSystem-Blender-1.0.1.zip`。
+1. 如果裝過 Advanced VAT 0.11.1 或更早的版本，**先更新到 0.12.0**，舊版在 Blender 5.2 打開舊檔時會弄壞裡面的粒子。Manta Flipbook 已經併進來，可以停用。
+2. `Edit > Preferences > Get Extensions > 右上角 ∨ > Install from Disk`，選從 [Releases](../../releases/latest) 下載的 `VFXParticleSystem-Blender-2.0.0.zip`。
 
 面板在 3D 視窗側欄（N）的 **VFX Particles**。
 
@@ -39,8 +39,6 @@
 
 | 什麼時候 | 可以繼續工作 | 取消 |
 |---|---|---|
-| 比外掛附的節點檔舊的 Blender（例如 4.2）第一次新增粒子，約半分鐘，每個 Blender 版本只有一次 | 可以 | ✕ 或 Esc |
-| 上述情況下打開舊檔，等待轉換 | 等轉換完再編輯粒子 | 不行 |
 | 改了參數後重新模擬。浮動播放面板的標題列也有跑條 | 可以 | 不需要 |
 | Open Preview 讀取算好的圖 | 可以 | Esc |
 | Simulate、Render、Export | 可以 | ✕ |
@@ -125,6 +123,8 @@
 `名稱_work` 是模擬快取，不再調整後可以刪除。
 
 ## 舊檔案
+
+1.0 在 Blender 4.x 存的檔案可以直接打開。用 5.2 存檔後，不一定能完整回到 4.x，請先備份。液體網格是由 Blender 產生，和 4.x 會有些微差異，粒子位置不變。
 
 Advanced VAT 0.2 到 0.11 和 Manta Flipbook 0.1 到 0.5 的檔案，打開時會自動轉換，參數、關鍵影格、驅動器和曲線都會保留。**存檔後就無法再用舊外掛編輯粒子，請先備份。** 手動改過節點的粒子不會轉換。
 

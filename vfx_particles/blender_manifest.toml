@@ -1,13 +1,13 @@
 schema_version = "1.0.0"
 
 id = "vfx_particles"
-version = "1.0.1"
+version = "2.0.0"
 name = "VFX Particle System"
 tagline = "Unity style particles for liquids and MantaFlow smoke and fire"
 maintainer = "VFXParticleSystem"
 type = "add-on"
 
-blender_version_min = "4.2.0"
+blender_version_min = "5.2.0"
 
 license = ["SPDX:GPL-3.0-or-later"]
 tags = ["Animation", "Geometry Nodes", "Game Engine"]

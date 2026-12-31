@@ -31,7 +31,7 @@ def _take_over(scene, fresh):
                 if isinstance(value, bpy.types.ID):
                     setattr(s, key, value)
                 else:  # as stored, so that no update function runs
-                    s[key] = value.to_list() if hasattr(value, "to_list") else value
+                    s.bl_system_properties_get(do_create=True)[key] = value.to_list() if hasattr(value, "to_list") else value
         obj = s.particles
         if emitter.modifier(obj):
             emitter.set_inputs(obj, **{"Render As": emitter.MANTA})
@@ -39,7 +39,11 @@ def _take_over(scene, fresh):
             obj.hide_render = False  # the tree itself keeps the points out of a picture now
             if fresh:
                 s.baked_key = playback.fluid_key(s)
-    del scene[FLIPBOOK]  # or both add-ons would work on the same smoke
+    # Both the copy from Blender 4 and the one in use, or both add-ons would work on the same smoke.
+    del scene[FLIPBOOK]
+    stored = scene.bl_system_properties_get()
+    if stored and FLIPBOOK in stored:
+        del stored[FLIPBOOK]
 
 
 def run():

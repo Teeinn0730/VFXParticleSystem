@@ -9,6 +9,7 @@ import math
 from collections import namedtuple
 
 import bpy
+from bpy_extras.anim_utils import action_get_channelbag_for_slot
 
 from . import look, store, surface
 
@@ -305,7 +306,7 @@ class _Build:
         return _S(self, self.out(n), kind == 'FLOAT_VECTOR')
 
     def transform(self, geometry, matrix):
-        return self.out(self.node('GeometryNodeTransform', {"Geometry": geometry, "Transform": matrix}, mode='MATRIX'))
+        return self.out(self.node('GeometryNodeTransform', {"Mode": "Matrix", "Geometry": geometry, "Transform": matrix}))
 
     def point(self, vector, matrix):
         return self.v(self.node('FunctionNodeTransformPoint', {"Vector": vector, "Transform": matrix}))
@@ -827,7 +828,7 @@ def _fill(tree):
     size = b.attribute("start_size") * b.switch('FLOAT', get("Use Size Curve"), 1.0, b.param(get, "Size Multiplier", life))
     points = b.store(points, "size", size)
     points = b.switch('GEOMETRY', get("Use Dissolve"), points, _dissolve(b, get, points, life)).socket
-    ramp = b.node('ShaderNodeValToRGB', {"Fac": life}, name="Color Ramp", label="Color Ramp")
+    ramp = b.node('ShaderNodeValToRGB', {"Factor": life}, name="Color Ramp", label="Color Ramp")
     color = b.switch('RGBA', get("Use Color Ramp"), (1.0, 1.0, 1.0, 1.0), b.out(ramp, "Color"))
     points = b.store(points, "color", color, 'FLOAT_COLOR')  # the name before 0.4.0, which Cycles reads as black
     points = b.store(points, look.COLOR, color, 'FLOAT_COLOR')
@@ -936,20 +937,19 @@ def _move_paths(moved):
     """Point keyframes and drivers at inputs that got another identifier. moved: {(object, modifier name): {old: new}}"""
     def rewrite(path, obj, start=""):
         for (owner, name), names in moved.items():
-            head = f'{start}modifiers["{bpy.utils.escape_identifier(name)}"]["'
+            head = f'{start}modifiers["{bpy.utils.escape_identifier(name)}"].properties.inputs.'
             if owner == obj and path.startswith(head):
-                key, rest = path[len(head):].split('"]', 1)
-                return head + names.get(key, key) + '"]' + rest
+                key, rest = path[len(head):].split(".", 1)
+                return f"{head}{names.get(key, key)}.{rest}"
         return path
 
     done = set()  # actions may be shared
     for obj in {owner for owner, _ in moved}:
         data = obj.animation_data
-        actions = [data.action] + [s.action for t in data.nla_tracks for s in t.strips] if data else []
-        for action in actions:
-            if action and action not in done:
-                done.add(action)
-                for curve in action.fcurves:
+        for user in [data] + [s for t in data.nla_tracks for s in t.strips] if data else ():
+            if user.action_slot and (user.action, user.action_slot.handle) not in done:
+                done.add((user.action, user.action_slot.handle))
+                for curve in fcurves(user):
                     curve.data_path = rewrite(curve.data_path, obj)
     for name in dir(bpy.data):
         found = getattr(bpy.data, name)
@@ -986,7 +986,7 @@ def _upgrade(tree):
         for mod in obj.modifiers:
             if obj.library or mod.type != 'NODES' or mod.node_group != tree:
                 continue
-            values = {name: mod[key] for name, key in before.items() if key in mod.keys()}
+            values = {name: slot(mod, key).value for name, key in before.items() if hasattr(slot(mod, key), "value")}
             values = {name: tuple(v) if hasattr(v, "__len__") and not isinstance(v, str) else v for name, v in values.items()}
             if "Speed Curve" in curves and "Speed Modifier Mode" not in before:
                 values["Speed Modifier Mode"] = CURVE
@@ -994,7 +994,7 @@ def _upgrade(tree):
             for item in inputs:
                 default = getattr(item, "default_value", None)
                 value = values.get(item.name, default)
-                mod[item.identifier] = tuple(value) if hasattr(value, "__len__") else value
+                slot(mod, item.identifier).value = tuple(value) if hasattr(value, "__len__") else value
             moved[obj, mod.name] = {before[i.name]: i.identifier for i in inputs if i.name in before}
     tree.user_remap(new)
     fake = tree.use_fake_user
@@ -1066,14 +1066,28 @@ def identifiers(mod):
             if i.item_type == 'SOCKET' and i.in_out == 'INPUT'}
 
 
+def slot(mod, identifier):
+    """What holds the `value` of an input on the modifier."""
+    return getattr(mod.properties.inputs, identifier)
+
+
+def path(mod, identifier):
+    """Where keyframes and drivers of the object find the value of an input."""
+    return slot(mod, identifier).path_from_id("value")
+
+
+def fcurves(user):
+    """The curves that move something. user: its animation data, or a strip of it."""
+    bag = action_get_channelbag_for_slot(user.action, user.action_slot) if user.action else None
+    return list(bag.fcurves) if bag else []
+
+
 def set_inputs(obj, **values):
     mod = modifier(obj)
     ids = identifiers(mod)
     for name, value in values.items():
-        mod[ids[name]] = value
-    if any(isinstance(v, bpy.types.ID) for v in values.values()):
-        mod.node_group = mod.node_group  # makes Blender notice objects and collections it did not know
-    obj.update_tag()
+        slot(mod, ids[name]).value = value
+    obj.update_tag()  # Blender only does this for changes made in its interface
 
 
 def curve_nodes(obj):
@@ -1086,7 +1100,7 @@ def value(obj, name, missing=None):
     """`missing` stands in for an input that a tree lacks because it could not be upgraded."""
     mod = modifier(obj)
     ids = identifiers(mod)
-    return mod[ids[name]] if missing is None or name in ids else missing
+    return slot(mod, ids[name]).value if missing is None or name in ids else missing
 
 
 def active(context):
@@ -1101,11 +1115,10 @@ def _highest(obj, name):
     """The value of an input, or its highest key when it is animated."""
     mod = modifier(obj)
     identifier = identifiers(mod)[name]
-    found = [float(mod[identifier])]
-    action = obj.animation_data and obj.animation_data.action
-    if action:
-        path = f'modifiers["{mod.name}"]["{identifier}"]'
-        found += [k.co.y for c in action.fcurves if c.data_path == path for k in c.keyframe_points]
+    found = [float(slot(mod, identifier).value)]
+    if obj.animation_data:
+        place = path(mod, identifier)
+        found += [k.co.y for c in fcurves(obj.animation_data) if c.data_path == place for k in c.keyframe_points]
     return max(found)
 
 
@@ -1131,7 +1144,7 @@ def liquid_cost(obj):
     ids = identifiers(mod)
 
     def get(name):
-        return mod[ids[name]]
+        return slot(mod, ids[name]).value
 
     return _faces(_Numbers, get, _peak_particles(_Numbers, get))
 

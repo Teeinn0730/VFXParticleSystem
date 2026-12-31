@@ -194,8 +194,7 @@ def update_source(scene, resolution):
     values = {"Particles": s.particles, "Slots": slots, "Smallest Radius": cell_size(s.domain, resolution) * 0.7,
               "Size Scale": s.source_scale, "Frame Time": scene.render.fps_base / scene.render.fps}
     for name, value in values.items():
-        mod[ids[name]] = value
-    mod.node_group = mod.node_group  # makes Blender notice the particle object
+        emitter.slot(mod, ids[name]).value = value
     source.update_tag()
     if needed > MAX_SLOTS:
         return f"Up to {needed} particles are alive, only {MAX_SLOTS} can feed the fluid. Lower Rate or Lifetime"
@@ -214,7 +213,6 @@ def _collection(scene):
 def _smoke_material(obj):
     """What the viewport shows. The render replaces the colors to measure light and fire separately."""
     mat = bpy.data.materials.new("VFX Smoke")
-    mat.use_nodes = True
     nodes, links = mat.node_tree.nodes, mat.node_tree.links
     nodes.clear()
     out, volume = nodes.new('ShaderNodeOutputMaterial'), nodes.new('ShaderNodeVolumePrincipled')
@@ -227,7 +225,7 @@ def _smoke_material(obj):
     volume.inputs["Emission Color"].default_value = (1.0, 0.3, 0.05, 1)
     flame.attribute_name = "flame"
     scale.operation, scale.inputs[1].default_value = 'MULTIPLY', 8.0
-    links.new(flame.outputs["Fac"], scale.inputs[0])
+    links.new(flame.outputs["Factor"], scale.inputs[0])
     links.new(scale.outputs[0], volume.inputs["Emission Strength"])
     links.new(volume.outputs[0], out.inputs["Volume"])
     obj.data.materials.append(mat)

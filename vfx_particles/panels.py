@@ -108,20 +108,20 @@ def _unused(obj, name):
 def _draw_param(layout, obj, mod, ids, name):
     """A value with a menu for its mode, and below what this mode needs."""
     p = emitter.PARAMS[name]
-    mode, label = mod[ids[p.mode]], LABELS.get(name, name)
+    mode, label = emitter.slot(mod, ids[p.mode]).value, LABELS.get(name, name)
     pair = p.main.endswith(" Max")
     col = layout.column(align=True)
     row = col.row(align=True)
     first, second = (p.other, p.main) if pair else (p.main, p.other)
     if mode == emitter.RANDOM:
-        row.prop(mod, f'["{ids[first]}"]', text=f"{label} Min")
+        row.prop(emitter.slot(mod, ids[first]), "value", text=f"{label} Min")
     elif mode == emitter.CONSTANT:
-        row.prop(mod, f'["{ids[p.main]}"]', text=label)
+        row.prop(emitter.slot(mod, ids[p.main]), "value", text=label)
     else:
-        row.prop(mod, f'["{ids[p.main]}"]', text=f"{label} Multiplier" if name != "Size Multiplier" else "Multiplier")
+        row.prop(emitter.slot(mod, ids[p.main]), "value", text=f"{label} Multiplier" if name != "Size Multiplier" else "Multiplier")
     row.prop(obj, emitter.CHOICES[p.mode][0], text="", icon='DOWNARROW_HLT', icon_only=True)
     if mode == emitter.RANDOM:
-        col.prop(mod, f'["{ids[second]}"]', text="Max")
+        col.prop(emitter.slot(mod, ids[second]), "value", text="Max")
     elif mode != emitter.CONSTANT:
         nodes = mod.node_group.nodes
         for node in [nodes.get(n) for n in p.curves[:1 if mode == emitter.CURVE else 2]]:
@@ -143,7 +143,7 @@ class _Module(_Panel):
         toggle = emitter.MODULES[self.module][0]
         if toggle:
             mod = emitter.modifier(emitter.active(context))
-            self.layout.prop(mod, f'["{emitter.identifiers(mod)[toggle]}"]', text="")
+            self.layout.prop(emitter.slot(mod, emitter.identifiers(mod)[toggle]), "value", text="")
 
     def draw(self, context):
         layout, obj = self.layout, emitter.active(context)
@@ -154,12 +154,12 @@ class _Module(_Panel):
         toggle, inputs = emitter.MODULES[self.module]
         if self.module == "Shape":
             layout.prop(context.scene.vfx_particles, "show_shape")
-        layout.active = toggle is None or bool(mod[ids[toggle]])
+        layout.active = toggle is None or emitter.slot(mod, ids[toggle]).value
         done = set()
         for name, kind, *_ in inputs:
             if name not in ids or _unused(obj, name):
                 continue
-            path, param = f'["{ids[name]}"]', emitter.PARAM_OF.get(name)
+            slot, param = emitter.slot(mod, ids[name]), emitter.PARAM_OF.get(name)
             if param and emitter.PARAMS[param].mode in ids:
                 if param not in done:
                     done.add(param)
@@ -168,9 +168,9 @@ class _Module(_Panel):
             if name in emitter.CHOICES:
                 layout.prop(obj, emitter.CHOICES[name][0], text=LABELS.get(name, name))
             elif kind in {'Object', 'Collection', 'Material'}:
-                layout.prop_search(mod, path, bpy.data, kind.lower() + "s", text=name)
+                layout.prop_search(slot, "value", bpy.data, kind.lower() + "s", text=name)
             else:
-                layout.prop(mod, path, text=LABELS.get(name, name))
+                layout.prop(slot, "value", text=LABELS.get(name, name))
         ramp = mod.node_group.nodes.get("Color Ramp") if self.module == "Color over Lifetime" else None
         if ramp:
             layout.template_color_ramp(ramp, "color_ramp", expand=True)

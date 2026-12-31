@@ -124,7 +124,7 @@ def test_particles():
     for frame, x in ((1, 0), (25, 6)):
         p.location.x = x
         p.keyframe_insert("location", frame=frame)
-    for curve in p.animation_data.action.fcurves:
+    for curve in emitter.fcurves(p.animation_data):
         for key in curve.keyframe_points:
             key.interpolation = 'LINEAR'
     v = run_to(scene, 12)["velocity"][:, 0]
@@ -282,14 +282,14 @@ def test_source():
     check("balls sit on their particles", max(wrong) < 1e-3, f"{max(wrong):.5f}")
     check("no jump counts as speed", fastest < 16, f"{fastest:.1f} m/s, particles up to 9 plus streak")
     check("vertex count constant", len(mesh.vertices) == slots * per)
-    key = emitter.identifiers(emitter.modifier(p))["Rate"]
     mod = emitter.modifier(p)
+    rate = emitter.slot(mod, emitter.identifiers(mod)["Rate"])
     needed = emitter.slots_needed(p)
-    mod[key] = 10.0
-    p.keyframe_insert(f'modifiers["{mod.name}"]["{key}"]', frame=1)
-    mod[key] = 200.0
-    p.keyframe_insert(f'modifiers["{mod.name}"]["{key}"]', frame=30)
-    mod[key] = 10.0
+    rate.value = 10.0
+    rate.keyframe_insert("value", frame=1)
+    rate.value = 200.0
+    rate.keyframe_insert("value", frame=30)
+    rate.value = 10.0
     check("animated rate counts at its highest", emitter.slots_needed(p) == needed)
 
 

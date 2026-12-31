@@ -219,9 +219,7 @@ def _animation(owner):
         return set(), ()
     curves = list(data.drivers)
     if data.action:
-        if not hasattr(data.action, "fcurves"):
-            return None
-        curves += data.action.fcurves
+        curves += emitter.fcurves(data)
     if data.nla_tracks:
         return None
     keys = tuple((c.data_path, c.array_index, tuple(tuple(k.co) for k in c.keyframe_points)) for c in curves)
@@ -248,9 +246,9 @@ def _settings_of(obj, skip=LOOK):
     mod = emitter.modifier(obj)
     out, ids, nodes = [keys, _placement(obj)], emitter.identifiers(mod), mod.node_group.nodes
     for name, identifier in ids.items():
-        if name in skip or f'modifiers["{mod.name}"]["{identifier}"]' in paths:
+        if name in skip or emitter.path(mod, identifier) in paths:
             continue
-        value = mod[identifier]
+        value = emitter.slot(mod, identifier).value
         out.append((name, _plain(value)))
         if isinstance(value, bpy.types.Object):
             out.append(_placement(value))
@@ -260,7 +258,7 @@ def _settings_of(obj, skip=LOOK):
         # A curve that is not in use changes nothing. Neither does that of the size, unless the smoke is asked about.
         for name, p in emitter.PARAMS.items():
             mode = emitter.value(obj, p.mode, emitter.CURVE)
-            if p.main in skip or mode not in {emitter.CURVE, emitter.RANDOM_CURVES} and f'modifiers["{mod.name}"]["{ids.get(p.mode)}"]' not in paths:
+            if p.main in skip or mode not in {emitter.CURVE, emitter.RANDOM_CURVES} and (p.mode not in ids or emitter.path(mod, ids[p.mode]) not in paths):
                 continue
             out += [_points(nodes[n]) for n in p.curves if n in nodes]
     return tuple(out)
