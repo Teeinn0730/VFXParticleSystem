@@ -1761,6 +1761,28 @@ def test_dissolve():
     amounts = np.array(amounts) / amounts[0]
     check("dissolve: the liquid fades", amounts[-1] == 0 and np.diff(amounts).max() < 0.02 and -np.diff(amounts).min() < 0.15,
           " ".join(f"{v:.2f}" for v in amounts[::4]))
+    # Strength in the other modes, chosen like in the panel.
+    emitter.set_inputs(obj, **{"Render As": 0, "Dissolve Softness": 0.0, "Dissolve Strength": 0.0})
+    before = left()
+    obj.vfxp_mode_dissolve_strength = 'CURVE'
+    check("dissolve curve: works at once", emitter.value(obj, "Dissolve Strength") == 1)
+
+    def by_age(**values):
+        """Share that is left of every tenth of the life."""
+        kept = left(**values)
+        tenths = [[k in kept for k, v in part.items() if n / 10 <= v < (n + 1) / 10] for n in range(10)]
+        return [float(np.mean(t)) if t else 0.0 for t in tenths]
+
+    shares = by_age()
+    check("dissolve curve: whole at birth, gone at death", shares[0] > 0.9 and 0.2 < np.mean(shares[4:6]) < 0.8 and shares[9] < 0.1, " ".join(f"{v:.2f}" for v in shares))
+    set_curve(obj, "Dissolve Strength", (0.0, 0.0))
+    check("dissolve curve: flat equals the constant", left() == before)
+    faster = by_age(**{"Dissolve Strength Mode": 3})
+    check("dissolve: random between two curves", faster[8] < 0.5 and faster[0] > 0.3, " ".join(f"{v:.2f}" for v in faster))
+    spread = left(**{"Dissolve Strength Mode": 2, "Dissolve Strength": -1.0, "Dissolve Strength Max": 1.0})
+    check("dissolve: random between two constants", 0.3 < len(spread) / len(whole) < 0.7, f"{len(spread)} of {len(whole)}")
+    check("dissolve: the ends of random", left(**{"Dissolve Strength": 1.0}) == whole and not left(**{"Dissolve Strength": -1.0, "Dissolve Strength Max": -1.0}))
+    emitter.set_inputs(obj, **{"Dissolve Strength Mode": 0})
     check("dissolve: changes need no replay", {"Use Dissolve", "Dissolve Strength", "Pattern Size"} <= playback.LOOK)
 
     # Baked with a keyframed strength, down to empty frames at the end.

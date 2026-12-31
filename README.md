@@ -15,7 +15,7 @@
 需要 Blender 5.2 以上（在 5.2.6 LTS 測試）。Blender 4.2 到 4.5 請用 [1.0.1](../../releases/tag/v1.0.1)，原始碼在 [`blender-4.3`](../../tree/blender-4.3) 分支。
 
 1. 如果裝過 Advanced VAT 0.11.1 或更早的版本，**先更新到 0.12.0**，舊版在 Blender 5.2 打開舊檔時會弄壞裡面的粒子。Manta Flipbook 已經併進來，可以停用。
-2. `Edit > Preferences > Get Extensions > 右上角 ∨ > Install from Disk`，選從 [Releases](../../releases/latest) 下載的 `VFXParticleSystem-Blender-2.2.0.zip`。
+2. `Edit > Preferences > Get Extensions > 右上角 ∨ > Install from Disk`，選從 [Releases](../../releases/latest) 下載的 `VFXParticleSystem-Blender-2.3.0.zip`。
 
 面板在 3D 視窗側欄（N）的 **VFX Particles**。
 
@@ -65,7 +65,7 @@
 | 對應 | 參數 |
 |---|---|
 | 0 到 Duration，Looping 時每輪重來 | Lifetime、Speed、Size、Gravity、Inherit Velocity、Rate、Burst Count、Arc Speed、Noise Scroll |
-| 粒子從出生到死亡 | Drag、Force、Velocity over Lifetime 全部、Size over Lifetime、Noise Strength、Bounce、Friction |
+| 粒子從出生到死亡 | Drag、Force、Velocity over Lifetime 全部、Size over Lifetime、Noise Strength、Bounce、Friction、Dissolve Strength |
 
 隨機值通常每顆粒子不同。例外是影響整個系統的參數：Rate、Arc Speed、Noise Scroll 每輪 Duration 換一次，Burst Count 每次爆發換一次。
 
@@ -106,6 +106,17 @@
 | Threshold | 只在 Volume Smooth 為 0 時使用 |
 
 **Liquid Cost** 會預估負擔。太重時改顯示點，避免 Blender 卡住；確定要算再按 **Compute Anyway**。Voxel Size 加倍，時間大約減半。Curvature Smooth 很吃效能，預設關閉。
+
+## Dissolve
+
+讓液體破成水滴後消失。**Strength** 是 1 時完整，-1 時全部消失，並支援四種模式：
+
+| 想要的效果 | 做法 |
+|---|---|
+| 每顆粒子在自己的壽命中慢慢溶解 | Curve，預設曲線就是從 1 到 -1 |
+| 每顆粒子溶解的程度不同 | Random Between Two Constants |
+| 每顆粒子溶解的快慢不同 | Random Between Two Curves |
+| 整片液體在同一時間溶解 | Constant，對 Strength 打關鍵影格 |
 
 ## 煙火與 Flipbook
 

@@ -137,6 +137,7 @@ def _params():
     add("Noise", "Noise Scroll", SYSTEM, 34)
     add("Collision", "Bounce", LIFE, 35)
     add("Collision", "Friction", LIFE, 36)
+    add("Dissolve", "Dissolve Strength", LIFE, 37)
     return out
 
 
@@ -579,7 +580,7 @@ def _dissolve(b, get, points, life):
     still = cells(b.v(b.node('GeometryNodeInputPosition')), None, '3D', math.pi * 4 / 3)
     cell = b.switch('FLOAT', get("Dissolve Follow"), moving, still)
     cell = b.switch('FLOAT', get("Dissolve Pattern"), 1.0 - cell, cell)
-    amount = get("Dissolve Strength") - get("Dissolve by Age") * life * 2.0
+    amount = b.param(get, "Dissolve Strength", life) - get("Dissolve by Age") * life * 2.0
     amount = b.math('MINIMUM', b.math('MAXIMUM', cell + amount, 0.0), 1.0)
     # Kept inside 0 to 1, so that strength 1 always leaves everything and -1 nothing.
     edge, soft = get("Dissolve Edge"), get("Dissolve Softness")
@@ -882,6 +883,15 @@ def _fill(tree):
     points[0].location, points[1].location = (0.0, 1.0), (1.0, 0.0)
     points.new(0.6, 0.9)
     tree.nodes["Size Curve"].mapping.update()
+    # From whole to gone, either over the life or in half of it.
+    for name, middle in zip(PARAMS["Dissolve Strength"].curves, (0.0, -1.0)):
+        mapping = tree.nodes[name].mapping
+        points = mapping.curves[0].points
+        points[0].location, points[1].location = (0.0, 1.0), (1.0, -1.0)
+        points.new(0.5, middle)
+        for point in points:
+            point.handle_type = 'VECTOR'
+        mapping.update()
     ramp = tree.nodes["Color Ramp"].color_ramp.elements
     ramp[0].color, ramp[1].color = (0.6, 0.9, 1.0, 1.0), (0.05, 0.2, 0.7, 1.0)
 
@@ -926,14 +936,14 @@ def _write_curves(tree, saved):
 
 
 # After changing the nodes: raise VERSION, add the counts of the version before to RELEASED, run tools/package.py.
-VERSION_KEY, VERSION = "vfxp_version", 2
+VERSION_KEY, VERSION = "vfxp_version", 3
 OLD_KEYS = ("avat_version", "mfb_particles")
 RENAMED = {"Volume": "Radius Thickness",  # in 0.9.0
            "Speed over Lifetime": "Velocity over Lifetime", "Use Speed Curve": "Use Velocity over Lifetime"}  # became its Speed Modifier
 # Node and link counts of trees made by Advanced VAT 0.2.x, 0.3.0, 0.4.0, 0.5.0 to 0.6.3, 0.7.0, 0.8.0, 0.9.0 to 0.10.1 and 0.11.x,
-# by Manta Flipbook 0.1.0 to 0.5.0, and by 1.0.0 to 2.0.0 of this add-on. Anything else was edited by hand.
+# by Manta Flipbook 0.1.0 to 0.5.0, and by 1.0.0 to 2.0.0 and 2.1.0 to 2.2.0 of this add-on. Anything else was edited by hand.
 RELEASED = {(517, 857), (559, 929), (584, 967), (573, 950), (616, 1005), (692, 1149), (708, 1177), (775, 1268),
-            (483, 797), (1391, 2368)}
+            (483, 797), (1391, 2368), (1444, 2456)}
 
 
 
@@ -1202,6 +1212,8 @@ def _choice(name, items):
     def write(obj, index):
         if modifier(obj):
             set_inputs(obj, **{name: index})
+            if name == "Dissolve Strength Mode" and index in {CURVE, RANDOM_CURVES} and value(obj, "Dissolve Strength") == 0:
+                set_inputs(obj, **{"Dissolve Strength": 1.0})  # it multiplies the curve now, which 0 would switch off
 
     return bpy.props.EnumProperty(name=name, items=items, get=read, set=write, options={'SKIP_SAVE'})
 
